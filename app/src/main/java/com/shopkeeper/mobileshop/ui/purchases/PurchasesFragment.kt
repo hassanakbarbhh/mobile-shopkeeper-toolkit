@@ -393,7 +393,7 @@ class PurchasesFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             val suppliers = repository.allSuppliers.first()
-            val names = suppliers.map { it.name } + listOf("+ Add New Supplier")
+            val names = if (suppliers.isEmpty()) listOf("Cash Supplier") else suppliers.map { it.name }
             val spAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, names)
             dBinding.spSupplier.adapter = spAdapter
 
@@ -406,12 +406,12 @@ class PurchasesFragment : Fragment() {
                 val prodName = dBinding.etProductName.text.toString().trim()
                 val brand = dBinding.etBrand.text.toString().trim().ifEmpty { "Generic" }
                 val imei = dBinding.etImei.text.toString().trim()
-                val qty = dBinding.etQty.text.toString().toIntOrNull() ?: 1
+                val qty = dBinding.etQty.text.toString().toIntOrNull() ?: 0
                 val cost = dBinding.etUnitCost.text.toString().toDoubleOrNull() ?: 0.0
                 val sell = dBinding.etSellPrice.text.toString().toDoubleOrNull() ?: cost
 
-                if (prodName.isEmpty() || cost <= 0.0) {
-                    Toast.makeText(requireContext(), "Product name and cost are required", Toast.LENGTH_SHORT).show()
+                if (prodName.isEmpty() || cost <= 0.0 || qty <= 0 || sell < 0.0) {
+                    Toast.makeText(requireContext(), "Product name, positive quantity, and positive cost are required", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
 
@@ -419,13 +419,13 @@ class PurchasesFragment : Fragment() {
                 val rawPaid = dBinding.etPaid.text.toString().toDoubleOrNull() ?: total
 
                 if (rawPaid < 0.0 || rawPaid > total) {
-                    Toast.makeText(requireContext(), "Paid amount cannot exceed total bill (${total.money()})", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "Paid amount must be between 0 and total bill (${total.money()})", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 val paid = rawPaid.coerceIn(0.0, total)
 
-                val supName = dBinding.spSupplier.selectedItem?.toString() ?: "Cash Supplier"
-                val matchedSup = suppliers.find { it.name == supName }
+                val supName = dBinding.spSupplier.selectedItem?.toString()?.trim().orEmpty().ifEmpty { "Cash Supplier" }
+                val matchedSup = suppliers.find { it.name.equals(supName, ignoreCase = true) }
 
                 viewLifecycleOwner.lifecycleScope.launch {
                     val resolvedSupplierId = matchedSup?.id ?: repository.insertSupplier(

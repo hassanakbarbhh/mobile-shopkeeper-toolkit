@@ -9,36 +9,49 @@ import com.shopkeeper.mobileshop.data.db.AppDatabase
 import com.shopkeeper.mobileshop.data.db.entity.OutboxOperation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 object SyncEngine {
     private const val TAG = "SyncEngine"
+
+    private val initialized = AtomicBoolean(false)
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Synced())
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
     fun init(context: Context) {
-        val db = AppDatabase.getDatabase(context.applicationContext)
+        if (!initialized.compareAndSet(false, true)) return
+        val appContext = context.applicationContext
+        val db = AppDatabase.getDatabase(appContext)
         val outboxDao = db.outboxDao()
 
+        // Recover any operations stranded in UPLOADING from a previous interrupted run
+        engineScope.launch {
+            runCatching { outboxDao.resetStuckUploading() }
+                .onFailure { Log.w(TAG, "Failed recovering stuck outbox ops", it) }
+        }
+
         // Monitor pending count
-        CoroutineScope(Dispatchers.IO).launch {
+        engineScope.launch {
             outboxDao.getPendingCount().collect { count ->
-                val isOnline = isNetworkAvailable(context)
+                val isOnline = isNetworkAvailable(appContext)
                 if (!isOnline) {
                     _syncState.value = SyncState.Offline(count)
                 } else if (count > 0) {
                     _syncState.value = SyncState.Pending(pendingCount = count)
-                    scheduleSync(context.applicationContext)
+                    scheduleSync(appContext, forceReplace = false)
                 } else {
                     val completed = runCatching { outboxDao.getCompletedCount().first() }.getOrDefault(0)
-                    val downloaded = SyncPreferences.getDownloadedCount(context)
-                    val lastSync = SyncPreferences.getLastSyncTimestamp(context)
+                    val downloaded = SyncPreferences.getDownloadedCount(appContext)
+                    val lastSync = SyncPreferences.getLastSyncTimestamp(appContext)
                     _syncState.value = SyncState.Synced(
                         lastSyncTimestamp = if (lastSync > 0L) lastSync else System.currentTimeMillis(),
                         syncedItemsCount = completed + downloaded
@@ -56,7 +69,7 @@ object SyncEngine {
             )
             .build()
 
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
             "PeriodicShopkeeperSync",
             ExistingPeriodicWorkPolicy.KEEP,
             periodicWork
@@ -65,7 +78,7 @@ object SyncEngine {
 
     fun enqueueOperation(context: Context, operation: OutboxOperation) {
         val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
+        engineScope.launch {
             try {
                 val db = AppDatabase.getDatabase(appContext)
                 // Stamp real runtime identity if operation has default placeholders
@@ -81,7 +94,7 @@ object SyncEngine {
 
                 db.outboxDao().insert(stampedOp)
                 Log.d(TAG, "Enqueued Outbox event: ${stampedOp.operationType} (${stampedOp.entityId}) [shop=${stampedOp.shopId}, dev=${stampedOp.deviceId}]")
-                scheduleSync(appContext)
+                scheduleSync(appContext, forceReplace = false)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to enqueue operation", e)
             }
@@ -91,10 +104,10 @@ object SyncEngine {
     fun triggerSyncNow(context: Context) {
         val appContext = context.applicationContext
         _syncState.value = SyncState.Pending(message = "Synchronizing with Cloud Firestore...", pendingCount = 1)
-        scheduleSync(appContext, forceExpedited = true)
+        scheduleSync(appContext, forceReplace = true)
     }
 
-    private fun scheduleSync(context: Context, forceExpedited: Boolean = false) {
+    private fun scheduleSync(context: Context, forceReplace: Boolean) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -106,7 +119,7 @@ object SyncEngine {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             SyncWorker.WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
+            if (forceReplace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
             syncRequest
         )
     }

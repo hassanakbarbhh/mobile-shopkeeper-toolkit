@@ -20,14 +20,16 @@ object SecureStorage {
 
     private const val PREFS = "shop_encrypted_security_store"
     private const val SALT_KEY = "device_security_salt"
-    private const val PBKDF2_ITERATIONS = 10000
+    private const val PBKDF2_ITERATIONS = 120000
+    private const val LEGACY_PBKDF2_ITERATIONS = 10000
+    private const val PBKDF2_SALT_BYTES = 16
     private const val PBKDF2_KEY_LENGTH = 256
     private const val GCM_TAG_LENGTH = 128
     private const val GCM_IV_LENGTH = 12
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "shopkeeper_nonexportable_master_key"
 
-    // 256-bit salt for password hashing entropy
+    // Legacy device-wide salt retained only for backward-compatible verification/decryption
     private fun getOrCreateSalt(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var salt = prefs.getString(SALT_KEY, null)
@@ -75,35 +77,78 @@ object SecureStorage {
         }
     }
 
-    /**
-     * Hashes password using PBKDF2-HMAC-SHA256 with 10,000 iterations and device salt.
-     */
-    fun hashPassword(context: Context, rawPassword: String): String {
-        val salt = getOrCreateSalt(context)
-        val saltBytes = salt.toByteArray(Charsets.UTF_8)
-        val spec = PBEKeySpec(rawPassword.toCharArray(), saltBytes, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val hash = factory.generateSecret(spec).encoded
-        val hex = hash.joinToString("") { "%02x".format(it) }
-        return "pbkdf2:$hex"
+    private fun derivePbkdf2(rawPassword: String, saltBytes: ByteArray, iterations: Int): ByteArray {
+        val chars = rawPassword.toCharArray()
+        val spec = PBEKeySpec(chars, saltBytes, iterations, PBKDF2_KEY_LENGTH)
+        return try {
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            factory.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            chars.fill('\u0000')
+        }
     }
 
     /**
-     * Verifies raw password against stored hash.
-     * Supports PBKDF2-HMAC-SHA256 hashes as well as legacy SHA-256 for backward compatibility.
+     * Hashes password using PBKDF2-HMAC-SHA256 with a unique per-password 128-bit salt.
+     * Format: pbkdf2:<iterations>:<saltBase64>:<hashHex>
+     */
+    fun hashPassword(context: Context, rawPassword: String): String {
+        val saltBytes = ByteArray(PBKDF2_SALT_BYTES).also { SecureRandom().nextBytes(it) }
+        val hash = derivePbkdf2(rawPassword, saltBytes, PBKDF2_ITERATIONS)
+        val saltB64 = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
+        val hex = hash.joinToString("") { "%02x".format(it) }
+        return "pbkdf2:$PBKDF2_ITERATIONS:$saltB64:$hex"
+    }
+
+    /**
+     * Verifies raw password against stored hash in constant time.
+     * Supports per-password salted PBKDF2, legacy device-salted PBKDF2, and legacy SHA-256.
      */
     fun verifyPassword(context: Context, rawPassword: String, storedHash: String): Boolean {
         if (storedHash.isBlank() || rawPassword.isBlank()) return false
-        if (storedHash.startsWith("pbkdf2:")) {
-            val computed = hashPassword(context, rawPassword)
-            return MessageDigest.isEqual(computed.toByteArray(), storedHash.toByteArray())
+        return try {
+            if (storedHash.startsWith("pbkdf2:")) {
+                val payload = storedHash.removePrefix("pbkdf2:")
+                val parts = payload.split(":")
+                if (parts.size == 3) {
+                    val iterations = parts[0].toIntOrNull() ?: return false
+                    if (iterations <= 0 || iterations > 1_000_000) return false
+                    val saltBytes = Base64.decode(parts[1], Base64.NO_WRAP)
+                    val expectedHex = parts[2]
+                    val computedHex = derivePbkdf2(rawPassword, saltBytes, iterations)
+                        .joinToString("") { "%02x".format(it) }
+                    MessageDigest.isEqual(
+                        computedHex.toByteArray(Charsets.UTF_8),
+                        expectedHex.toByteArray(Charsets.UTF_8)
+                    )
+                } else if (parts.size == 1) {
+                    // Legacy device-salted PBKDF2 hash format: pbkdf2:<hex>
+                    val saltBytes = getOrCreateSalt(context).toByteArray(Charsets.UTF_8)
+                    val computed = "pbkdf2:" + derivePbkdf2(rawPassword, saltBytes, LEGACY_PBKDF2_ITERATIONS)
+                        .joinToString("") { "%02x".format(it) }
+                    MessageDigest.isEqual(
+                        computed.toByteArray(Charsets.UTF_8),
+                        storedHash.toByteArray(Charsets.UTF_8)
+                    )
+                } else {
+                    false
+                }
+            } else {
+                // Backward compatibility for legacy salted SHA-256
+                val salt = getOrCreateSalt(context)
+                val combined = "$salt:$rawPassword"
+                val digest = MessageDigest.getInstance("SHA-256")
+                val shaHex = digest.digest(combined.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                MessageDigest.isEqual(
+                    shaHex.toByteArray(Charsets.UTF_8),
+                    storedHash.toByteArray(Charsets.UTF_8)
+                )
+            }
+        } catch (_: Throwable) {
+            false
         }
-        // Backward compatibility for legacy salted SHA-256
-        val salt = getOrCreateSalt(context)
-        val combined = "$salt:$rawPassword"
-        val digest = MessageDigest.getInstance("SHA-256")
-        val shaHex = digest.digest(combined.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        return MessageDigest.isEqual(shaHex.toByteArray(), storedHash.toByteArray())
     }
 
     /**

@@ -12,15 +12,15 @@ interface PaymentDao {
     @Query("SELECT * FROM payments WHERE cloudId = :cloudId LIMIT 1")
     suspend fun getByCloudId(cloudId: String): Payment?
 
-    @Query("SELECT * FROM payments ORDER BY paymentDate DESC")
+    @Query("SELECT * FROM payments WHERE isDeleted = 0 ORDER BY paymentDate DESC")
     fun getAllPayments(): Flow<List<Payment>>
 
-    @Query("SELECT * FROM payments WHERE saleId = :saleId")
+    @Query("SELECT * FROM payments WHERE saleId = :saleId AND isDeleted = 0")
     suspend fun getPaymentsForSale(saleId: Long): List<Payment>
 
-    @Query("SELECT SUM(amount) FROM payments WHERE saleId = :saleId AND paymentType = 'RECEIVED'")
+    @Query("SELECT SUM(CASE WHEN paymentType = 'REFUND' THEN -amount ELSE amount END) FROM payments WHERE saleId = :saleId AND isDeleted = 0")
     suspend fun receivedForSale(saleId: Long): Double?
 
-    @Query("SELECT SUM(amount) FROM payments WHERE paymentDate BETWEEN :start AND :end")
+    @Query("SELECT SUM(CASE WHEN paymentType = 'REFUND' THEN -amount ELSE amount END) FROM payments WHERE isDeleted = 0 AND paymentDate BETWEEN :start AND :end")
     fun sumInRange(start: Long, end: Long): Flow<Double?>
 }

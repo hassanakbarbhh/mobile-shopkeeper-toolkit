@@ -5,12 +5,23 @@
         <item name="colorPrimary">@color/green_800</item>
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorPrimaryContainer">@color/green_100</item>
-        <item name="colorOnPrimaryContainer">@color/green_900</item>
-        <item name="colorSecondary">@color/green_600</item>
+        <item name="colorOnPrimaryContainer">@color/green_950</item>
+        <item name="colorSecondary">@color/green_700</item>
         <item name="colorOnSecondary">@color/white</item>
         <item name="colorSecondaryContainer">@color/green_100</item>
+        <item name="colorOnSecondaryContainer">@color/green_900</item>
+        <item name="colorTertiary">@color/blue_700</item>
+        <item name="colorOnTertiary">@color/white</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">#EAF2EC</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceContainerLowest">@color/white</item>
+        <item name="colorSurfaceContainerLow">#F4F8F5</item>
+        <item name="colorSurfaceContainer">#EDF4EF</item>
+        <item name="colorSurfaceContainerHigh">#E5EFE8</item>
+        <item name="colorOutline">#C5D3C8</item>
+        <item name="colorOutlineVariant">#DCE6DE</item>
         <item name="android:colorBackground">@color/background_light</item>
         <item name="colorError">@color/error</item>
 
@@ -18,9 +29,12 @@
         <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">false</item>
 
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
         <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
         <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
+        <item name="materialCardViewStyle">@style/Widget.MobileShop.Card</item>
         <item name="android:windowAnimationStyle">@style/WindowAnimations</item>
     </style>
 
@@ -32,18 +46,30 @@
     <!-- 1. Midnight AMOLED Dark Theme -->
     <style name="Theme.MobileShopkeeper.Midnight" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/amoled_primary</item>
-        <item name="colorOnPrimary">#000000</item>
+        <item name="colorOnPrimary">#022C22</item>
         <item name="colorPrimaryContainer">#064E3B</item>
         <item name="colorOnPrimaryContainer">#A7F3D0</item>
         <item name="colorSecondary">#34D399</item>
-        <item name="colorOnSecondary">#000000</item>
+        <item name="colorOnSecondary">#022C22</item>
+        <item name="colorSecondaryContainer">#065F46</item>
+        <item name="colorOnSecondaryContainer">#D1FAE5</item>
         <item name="colorSurface">@color/amoled_card</item>
         <item name="colorOnSurface">@color/amoled_text</item>
+        <item name="colorSurfaceVariant">@color/amoled_surface</item>
+        <item name="colorOnSurfaceVariant">@color/amoled_text_sub</item>
+        <item name="colorSurfaceContainerLowest">@color/amoled_bg</item>
+        <item name="colorSurfaceContainerLow">#0E141F</item>
+        <item name="colorSurfaceContainer">#131B29</item>
+        <item name="colorSurfaceContainerHigh">#1A2436</item>
+        <item name="colorOutline">#374151</item>
+        <item name="colorOutlineVariant">#1F2937</item>
         <item name="android:colorBackground">@color/amoled_bg</item>
         <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:navigationBarColor">@color/amoled_card</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
         <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
         <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
     </style>
@@ -56,13 +82,18 @@
         <item name="colorOnPrimaryContainer">@color/sapphire_900</item>
         <item name="colorSecondary">@color/sapphire_700</item>
         <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSecondaryContainer">@color/sapphire_100</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/gray_900</item>
+        <item name="colorSurfaceVariant">#EBF2FF</item>
+        <item name="colorOutlineVariant">#D6E2F5</item>
         <item name="android:colorBackground">#F8FAFC</item>
         <item name="android:statusBarColor">@color/sapphire_900</item>
         <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
         <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
         <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
     </style>
@@ -75,13 +106,18 @@
         <item name="colorOnPrimaryContainer">@color/sunset_900</item>
         <item name="colorSecondary">@color/sunset_700</item>
         <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSecondaryContainer">@color/sunset_100</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">#271C10</item>
+        <item name="colorSurfaceVariant">#FDF3DF</item>
+        <item name="colorOutlineVariant">#EFE0C1</item>
         <item name="android:colorBackground">#FFFDF7</item>
         <item name="android:statusBarColor">@color/sunset_900</item>
         <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
         <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
         <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
     </style>
@@ -94,13 +130,18 @@
         <item name="colorOnPrimaryContainer">@color/violet_900</item>
         <item name="colorSecondary">@color/violet_700</item>
         <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSecondaryContainer">@color/violet_100</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">#1E1B2E</item>
+        <item name="colorSurfaceVariant">#F1ECFE</item>
+        <item name="colorOutlineVariant">#E0D7F9</item>
         <item name="android:colorBackground">#FAF8FF</item>
         <item name="android:statusBarColor">@color/violet_900</item>
         <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
         <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
         <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
     </style>
@@ -113,13 +154,18 @@
         <item name="colorOnPrimaryContainer">@color/slate_950</item>
         <item name="colorSecondary">@color/slate_700</item>
         <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSecondaryContainer">@color/slate_100</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/slate_900</item>
+        <item name="colorSurfaceVariant">@color/slate_100</item>
+        <item name="colorOutlineVariant">@color/slate_200</item>
         <item name="android:colorBackground">#F8FAFC</item>
         <item name="android:statusBarColor">@color/slate_950</item>
         <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
         <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
         <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
     </style>
@@ -133,16 +179,26 @@
         <item name="android:windowBackground">@color/white</item>
     </style>
 
+    <style name="Shape.MobileShop.Small" parent="ShapeAppearance.Material3.SmallComponent">
+        <item name="cornerSize">12dp</item>
+    </style>
+
     <style name="Shape.MobileShop.Medium" parent="ShapeAppearance.Material3.MediumComponent">
-        <item name="cornerSize">14dp</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+
+    <style name="Shape.MobileShop.Large" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerSize">24dp</item>
     </style>
 
     <style name="Widget.MobileShop.Button" parent="Widget.Material3.Button">
-        <item name="cornerRadius">14dp</item>
+        <item name="cornerRadius">16dp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:paddingTop">14dp</item>
-        <item name="android:paddingBottom">14dp</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.01</item>
     </style>
 
     <style name="Widget.MobileShop.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
@@ -153,6 +209,11 @@
         <item name="boxStrokeColor">@color/selector_input_stroke</item>
     </style>
 
+    <style name="Widget.MobileShop.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">?attr/colorPrimaryContainer</item>
+        <item name="shapeAppearance">@style/Shape.MobileShop.Small</item>
+    </style>
+
     <style name="SplashTitle">
         <item name="android:textColor">@color/white</item>
         <item name="android:textStyle">bold</item>
@@ -160,20 +221,22 @@
     </style>
 
     <style name="Widget.MobileShop.Card" parent="Widget.Material3.CardView.Elevated">
-        <item name="cardCornerRadius">16dp</item>
-        <item name="cardElevation">2dp</item>
+        <item name="cardCornerRadius">20dp</item>
+        <item name="cardElevation">1dp</item>
         <item name="strokeWidth">1dp</item>
-        <item name="strokeColor">#EDF2F7</item>
-        <item name="cardBackgroundColor">@color/white</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="cardBackgroundColor">?attr/colorSurface</item>
     </style>
 
     <style name="QuickActionCard">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_columnWeight">1</item>
-        <item name="android:layout_margin">4dp</item>
-        <item name="cardCornerRadius">12dp</item>
-        <item name="cardElevation">2dp</item>
+        <item name="android:layout_margin">6dp</item>
+        <item name="cardCornerRadius">18dp</item>
+        <item name="cardElevation">1dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:foreground">?attr/selectableItemBackground</item>
@@ -188,17 +251,18 @@
     </style>
 
     <style name="QuickActionIcon">
-        <item name="android:layout_width">32dp</item>
-        <item name="android:layout_height">32dp</item>
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">30dp</item>
         <item name="android:layout_marginBottom">8dp</item>
-        <item name="tint">@color/primary</item>
+        <item name="tint">?attr/colorPrimary</item>
     </style>
 
     <style name="QuickActionText">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textSize">12sp</item>
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:gravity">center</item>
     </style>
 

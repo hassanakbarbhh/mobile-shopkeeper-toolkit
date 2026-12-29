@@ -16,22 +16,22 @@ interface SaleDao {
     @Query("DELETE FROM sale_items WHERE saleId = :saleId") suspend fun deleteSaleItems(saleId: Long)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertSaleItems(items: List<SaleItem>)
 
-    @Query("SELECT * FROM sales ORDER BY saleDate DESC")
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 ORDER BY saleDate DESC")
     fun getAllSales(): Flow<List<Sale>>
-    
-    @Query("SELECT * FROM sales ORDER BY saleDate DESC")
+
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 ORDER BY saleDate DESC")
     suspend fun getAllSalesList(): List<Sale>
 
-    @Query("SELECT * FROM sales WHERE sellerId = :sellerId ORDER BY saleDate DESC")
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 AND sellerId = :sellerId ORDER BY saleDate DESC")
     fun getSalesBySeller(sellerId: Long): Flow<List<Sale>>
 
-    @Query("SELECT SUM(finalAmount) FROM sales WHERE sellerId = :sellerId")
+    @Query("SELECT SUM(finalAmount) FROM sales WHERE isDeleted = 0 AND sellerId = :sellerId")
     fun getTotalSalesBySeller(sellerId: Long): Flow<Double?>
 
-    @Query("SELECT COUNT(*) FROM sales WHERE sellerId = :sellerId")
+    @Query("SELECT COUNT(*) FROM sales WHERE isDeleted = 0 AND sellerId = :sellerId")
     fun getSalesCountBySeller(sellerId: Long): Flow<Int>
 
-    @Query("SELECT * FROM sales WHERE id = :id")
+    @Query("SELECT * FROM sales WHERE id = :id AND isDeleted = 0")
     suspend fun getSaleById(id: Long): Sale?
 
     @Query("SELECT * FROM sales WHERE cloudId = :cloudId LIMIT 1")
@@ -46,24 +46,24 @@ interface SaleDao {
     @Query("SELECT * FROM sale_items WHERE imei = :imei")
     suspend fun saleItemsByImei(imei: String): List<SaleItem>
 
-    @Query("SELECT * FROM sales WHERE saleDate BETWEEN :startDate AND :endDate ORDER BY saleDate DESC")
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 AND saleDate BETWEEN :startDate AND :endDate ORDER BY saleDate DESC")
     fun getSalesByDateRange(startDate: Long, endDate: Long): Flow<List<Sale>>
 
-    @Query("SELECT SUM(finalAmount) FROM sales WHERE saleDate BETWEEN :startDate AND :endDate")
+    @Query("SELECT SUM(finalAmount) FROM sales WHERE isDeleted = 0 AND saleDate BETWEEN :startDate AND :endDate")
     fun getTotalSalesAmount(startDate: Long, endDate: Long): Flow<Double?>
 
-    @Query("SELECT COUNT(*) FROM sales WHERE saleDate BETWEEN :startDate AND :endDate")
+    @Query("SELECT COUNT(*) FROM sales WHERE isDeleted = 0 AND saleDate BETWEEN :startDate AND :endDate")
     fun getTotalSalesCount(startDate: Long, endDate: Long): Flow<Int>
 
-    @Query("SELECT * FROM sales WHERE customerName LIKE :query ORDER BY saleDate DESC")
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 AND customerName LIKE :query ORDER BY saleDate DESC")
     fun searchSales(query: String): Flow<List<Sale>>
 
-    @Query("SELECT * FROM sales WHERE paymentStatus != 'PAID' ORDER BY saleDate DESC")
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 AND paymentStatus != 'PAID' ORDER BY saleDate DESC")
     fun getDueSales(): Flow<List<Sale>>
 
-    @Query("SELECT SUM(finalAmount) FROM sales WHERE paymentStatus = 'PENDING'")
+    @Query("SELECT COALESCE(SUM(finalAmount - COALESCE((SELECT SUM(CASE WHEN p.paymentType = 'REFUND' THEN -p.amount ELSE p.amount END) FROM payments p WHERE p.saleId = sales.id AND p.isDeleted = 0), 0.0)), 0.0) FROM sales WHERE isDeleted = 0 AND paymentStatus IN ('PENDING', 'PARTIAL')")
     fun getTotalPendingAmount(): Flow<Double?>
 
-    @Query("SELECT * FROM sales WHERE paymentStatus = 'PENDING' OR paymentStatus = 'PARTIAL'")
+    @Query("SELECT * FROM sales WHERE isDeleted = 0 AND (paymentStatus = 'PENDING' OR paymentStatus = 'PARTIAL')")
     suspend fun getPendingSales(): List<Sale>
 }

@@ -1,17 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MobileShop" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#22C55E</item>
+    <style name="Theme.MobileShopkeeper" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#34D399</item>
         <item name="colorOnPrimary">#052E16</item>
-        <item name="colorPrimaryContainer">#14532D</item>
-        <item name="colorOnPrimaryContainer">#DCFCE7</item>
+        <item name="colorPrimaryContainer">#064E3B</item>
+        <item name="colorOnPrimaryContainer">#D1FAE5</item>
         <item name="colorSecondary">#4ADE80</item>
         <item name="colorOnSecondary">#052E16</item>
-        <item name="colorSurface">#1A1A1A</item>
-        <item name="colorOnSurface">#F6FAF7</item>
-        <item name="android:colorBackground">#0D0D0D</item>
+        <item name="colorSecondaryContainer">#14532D</item>
+        <item name="colorOnSecondaryContainer">#DCFCE7</item>
+        <item name="colorSurface">#111815</item>
+        <item name="colorOnSurface">#EEF5F0</item>
+        <item name="colorSurfaceVariant">#1B2621</item>
+        <item name="colorOnSurfaceVariant">#A3B8AB</item>
+        <item name="colorSurfaceContainerLowest">#0A0F0D</item>
+        <item name="colorSurfaceContainerLow">#111815</item>
+        <item name="colorSurfaceContainer">#16201B</item>
+        <item name="colorSurfaceContainerHigh">#1D2A24</item>
+        <item name="colorOutline">#33473C</item>
+        <item name="colorOutlineVariant">#24332B</item>
+        <item name="android:colorBackground">#0A0F0D</item>
         <item name="colorError">#F87171</item>
         <item name="android:statusBarColor">#052E16</item>
-        <item name="android:navigationBarColor">#1A1A1A</item>
+        <item name="android:navigationBarColor">#111815</item>
+        <item name="android:windowLightStatusBar">false</item>
+
+        <item name="shapeAppearanceSmallComponent">@style/Shape.MobileShop.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/Shape.MobileShop.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/Shape.MobileShop.Large</item>
+        <item name="materialButtonStyle">@style/Widget.MobileShop.Button</item>
+        <item name="textInputStyle">@style/Widget.MobileShop.TextInput</item>
+        <item name="materialCardViewStyle">@style/Widget.MobileShop.Card</item>
     </style>
+
+    <style name="Theme.MobileShopkeeper.NoActionBar" parent="Theme.MobileShopkeeper" />
+
+    <style name="Theme.MobileShop" parent="Theme.MobileShopkeeper" />
 </resources>

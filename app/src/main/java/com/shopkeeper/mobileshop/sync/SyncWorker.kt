@@ -57,15 +57,17 @@ class SyncWorker(
                     }
 
                     val dataMap = mutableMapOf<String, Any>()
-                    
-                    // Parse payload JSON
+
+                    // Parse payload JSON into Firestore-compatible Maps/Lists/primitives (skipping JSONObject.NULL)
                     runCatching {
                         val json = JSONObject(op.payloadJson)
                         val keys = json.keys()
                         while (keys.hasNext()) {
                             val key = keys.next()
-                            val value = json.get(key)
-                            dataMap[key] = value
+                            val converted = convertJsonValue(json.get(key))
+                            if (converted != null) {
+                                dataMap[key] = converted
+                            }
                         }
                     }
 
@@ -85,7 +87,7 @@ class SyncWorker(
                         dataMap["cloudId"] = op.entityId
                     }
 
-                    if (op.operationType.startsWith("OP_DELETE") || op.operationType.contains("DELETE")) {
+                    if (op.operationType.startsWith("DELETE_") || op.operationType.startsWith("OP_DELETE") || op.operationType.contains("_DELETE")) {
                         dataMap["isDeleted"] = true
                         dataMap["deletedAt"] = System.currentTimeMillis()
                     }
@@ -101,7 +103,29 @@ class SyncWorker(
                     // Verifies that concurrent remote edits don't overwrite blindly without version consistency and semantic checks.
                     firestore.runTransaction { tx ->
                         val snapshot = tx.get(docRef)
+                        val authUid = runCatching {
+                            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                        }.getOrNull()
+                        if (!authUid.isNullOrBlank()) {
+                            dataMap["lastModifiedBy"] = authUid
+                            if (!snapshot.exists()) {
+                                dataMap["userId"] = authUid
+                            }
+                        }
                         if (snapshot.exists()) {
+                            // Preserve immutable creation/attribution metadata for Firestore rules compatibility
+                            snapshot.getLong("createdAt")?.let { dataMap["createdAt"] = it }
+                            if (snapshot.contains("userId")) {
+                                val existingUserId = snapshot.get("userId")
+                                if (existingUserId != null) {
+                                    dataMap["userId"] = existingUserId
+                                } else {
+                                    dataMap.remove("userId")
+                                }
+                            } else if (!authUid.isNullOrBlank()) {
+                                dataMap["userId"] = authUid
+                            }
+
                             val remoteVer = snapshot.getLong("version") ?: 1L
                             val remoteUpdated = snapshot.getLong("updatedAt") ?: 0L
                             val localUpdated = (dataMap["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
@@ -135,10 +159,10 @@ class SyncWorker(
                                     }
                                 }
                                 "Repair" -> {
-                                    // State machine progression: Prevent regression from DELIVERED or READY_FOR_DELIVERY
+                                    // State machine progression: Prevent regression from DELIVERED or COMPLETED
                                     val remoteStatus = snapshot.getString("status") ?: ""
                                     val localStatus = dataMap["status"]?.toString() ?: ""
-                                    val stages = listOf("RECEIVED", "DIAGNOSING", "WAITING_FOR_PARTS", "REPAIRING", "READY_FOR_DELIVERY", "DELIVERED")
+                                    val stages = listOf("RECEIVED", "DIAGNOSING", "WAITING_PARTS", "IN_REPAIR", "COMPLETED", "DELIVERED")
                                     val remoteStageIndex = stages.indexOf(remoteStatus.uppercase())
                                     val localStageIndex = stages.indexOf(localStatus.uppercase())
                                     if (remoteStageIndex > localStageIndex && localStageIndex >= 0) {
@@ -197,7 +221,8 @@ class SyncWorker(
                 Log.e(TAG, "Inbound sync error", e)
             }
 
-            SyncPreferences.setLastSyncTimestamp(applicationContext, System.currentTimeMillis())
+            val cutoff = System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000L)
+            runCatching { outboxDao.deleteOldCompleted(cutoff) }
         } else {
             // Firestore not ready or offline
             for (op in pendingOperations) {
@@ -207,5 +232,28 @@ class SyncWorker(
         }
 
         return if (anyFailure) Result.retry() else Result.success()
+    }
+
+    private fun convertJsonValue(value: Any?): Any? {
+        return when (value) {
+            null, JSONObject.NULL -> null
+            is JSONObject -> {
+                val map = mutableMapOf<String, Any?>()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    map[k] = convertJsonValue(value.get(k))
+                }
+                map
+            }
+            is org.json.JSONArray -> {
+                val list = mutableListOf<Any?>()
+                for (i in 0 until value.length()) {
+                    list.add(convertJsonValue(value.get(i)))
+                }
+                list
+            }
+            else -> value
+        }
     }
 }

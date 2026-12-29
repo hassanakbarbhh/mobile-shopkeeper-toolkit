@@ -118,8 +118,10 @@ class AboutFragment : Fragment() {
             val ctx = requireContext()
             val inputStream = ctx.contentResolver.openInputStream(uri) ?: return
             val destFile = File(ctx.filesDir, "hassan_custom_profile.jpg")
-            FileOutputStream(destFile).use { out ->
-                inputStream.copyTo(out)
+            inputStream.use { input ->
+                FileOutputStream(destFile).use { out ->
+                    input.copyTo(out)
+                }
             }
             AppPreferences.setDeveloperPhotoPath(ctx, destFile.absolutePath)
             val bitmap = BitmapFactory.decodeFile(destFile.absolutePath)

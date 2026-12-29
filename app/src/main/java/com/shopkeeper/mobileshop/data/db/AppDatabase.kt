@@ -43,6 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
+        private val seedMutex = kotlinx.coroutines.sync.Mutex()
 
         fun closeDatabase() {
             try {
@@ -68,46 +69,44 @@ abstract class AppDatabase : RoomDatabase() {
                         DatabaseMigrations.MIGRATION_8_9,
                         DatabaseMigrations.MIGRATION_9_10
                     )
+                    .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
                             CoroutineScope(Dispatchers.IO).launch {
-                                INSTANCE?.let { seedInitialData(it) }
-                            }
-                        }
-
-                        override fun onOpen(db: SupportSQLiteDatabase) {
-                            super.onOpen(db)
-                            CoroutineScope(Dispatchers.IO).launch {
-                                INSTANCE?.let { ensureCleanDataAndDefaultStock(it) }
+                                INSTANCE?.let {
+                                    seedMutex.lock()
+                                    try {
+                                        seedInitialData(it)
+                                    } finally {
+                                        seedMutex.unlock()
+                                    }
+                                }
                             }
                         }
                     })
                     .build()
                 INSTANCE = instance
-                // Also trigger cleanup/seed check right away
-                CoroutineScope(Dispatchers.IO).launch {
-                    ensureCleanDataAndDefaultStock(instance)
-                }
                 instance
             }
         }
 
         suspend fun ensureCleanDataAndDefaultStock(db: AppDatabase) {
+            if (!seedMutex.tryLock()) return
             try {
-                // Safe non-destructive initial seeding: check products in stock
+                // Safe non-destructive initial seeding: only seed when database is completely empty
                 val currentProducts = db.productDao().getAllProductsList()
-                val hasOnlineModels = currentProducts.any { it.notes.contains("Specs:") || it.notes.contains("Online Model") || it.sellingPrice == 0.0 }
-                
-                if (currentProducts.isEmpty() || !hasOnlineModels) {
-                    val defaultPhoneProducts = com.shopkeeper.mobileshop.data.catalog.OnlineCatalogRepository.allOnlineModels.map { 
-                        it.toProductNoPrice() 
+                if (currentProducts.isEmpty()) {
+                    val defaultPhoneProducts = com.shopkeeper.mobileshop.data.catalog.OnlineCatalogRepository.allOnlineModels.map {
+                        it.toProductNoPrice()
                     }
                     db.productDao().insertAll(defaultPhoneProducts)
                 }
             } catch (e: Exception) {
                 // Ignore background initialization errors
+            } finally {
+                seedMutex.unlock()
             }
         }
 

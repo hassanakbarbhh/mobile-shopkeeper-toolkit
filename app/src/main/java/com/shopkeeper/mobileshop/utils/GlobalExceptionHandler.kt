@@ -12,13 +12,17 @@ class GlobalExceptionHandler(private val context: Context) : Thread.UncaughtExce
 
     override fun uncaughtException(thread: Thread, exception: Throwable) {
         try {
-            val logFile = File(context.filesDir, "crash_logs.txt")
-            val writer = FileWriter(logFile, true)
-            val printWriter = PrintWriter(writer)
-            printWriter.println("--- CRASH at ${Date()} ---")
-            exception.printStackTrace(printWriter)
-            printWriter.println("-----------------------------------")
-            printWriter.close()
+            val logFile = File(context.filesDir, LOG_FILE_NAME)
+            if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
+                logFile.writeText("")
+            }
+            FileWriter(logFile, true).use { writer ->
+                PrintWriter(writer).use { printWriter ->
+                    printWriter.println("--- CRASH at ${Date()} ---")
+                    exception.printStackTrace(printWriter)
+                    printWriter.println("-----------------------------------")
+                }
+            }
         } catch (e: Exception) {
             Log.e("GlobalExceptionHandler", "Failed to write crash log", e)
         }
@@ -26,14 +30,17 @@ class GlobalExceptionHandler(private val context: Context) : Thread.UncaughtExce
     }
 
     companion object {
+        private const val LOG_FILE_NAME = "crash_logs.txt"
+        private const val MAX_LOG_BYTES = 100 * 1024L
+
         fun readLogs(context: Context): String {
-            val logFile = File(context.filesDir, "crash_logs.txt")
+            val logFile = File(context.filesDir, LOG_FILE_NAME)
             return if (logFile.exists()) logFile.readText() else "No crash logs found."
         }
 
         fun clearLogs(context: Context) {
             try {
-                val logFile = File(context.filesDir, "crash_logs.txt")
+                val logFile = File(context.filesDir, LOG_FILE_NAME)
                 if (logFile.exists()) {
                     logFile.delete()
                 }

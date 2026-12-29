@@ -128,21 +128,21 @@ object GoogleAuthManager {
         if (user == null) return false
         return when (role) {
             AppMode.OWNER, AppMode.SHOP_OWNER -> user.isOwner
-            AppMode.SELLER_STAFF, AppMode.REPAIR_TECH, AppMode.BASIC_USER -> true // Staff access allowed for signed in user
+            AppMode.SELLER_STAFF, AppMode.REPAIR_TECH -> true // Staff access allowed for signed in user
+            AppMode.BASIC_USER -> false
         }
     }
 
     fun signOut(context: Context, onComplete: () -> Unit) {
+        clearSavedUser(context)
+        try {
+            FirebaseAuth.getInstance().signOut()
+        } catch (_: Throwable) {}
         try {
             getGoogleSignInClient(context).signOut().addOnCompleteListener {
-                clearSavedUser(context)
-                try {
-                    FirebaseAuth.getInstance().signOut()
-                } catch (_: Throwable) {}
                 onComplete()
             }
         } catch (e: Exception) {
-            clearSavedUser(context)
             onComplete()
         }
     }

@@ -122,11 +122,12 @@ class ImeiTrackerFragment : Fragment() {
             // Construct unified chronological timeline if events list was empty
             if (events.isEmpty()) {
                 purchaseItems.firstOrNull()?.let { p ->
+                    val purchase = db.purchaseDao().getById(p.purchaseId)
                     events.add(
                         ImeiLifecycleEvent(
                             imei = imei,
                             eventType = ImeiLifecycleEvent.EVENT_PURCHASED,
-                            timestamp = p.purchaseId,
+                            timestamp = purchase?.purchaseDate ?: System.currentTimeMillis(),
                             title = "Purchased from Supplier",
                             details = "Supplier: ${p.supplierName} • Cost: ${p.unitCost.money()}",
                             referenceId = "PO-${p.purchaseId}"
@@ -148,11 +149,12 @@ class ImeiTrackerFragment : Fragment() {
                 }
 
                 saleItems.firstOrNull()?.let { s ->
+                    val sale = db.saleDao().getSaleById(s.saleId)
                     events.add(
                         ImeiLifecycleEvent(
                             imei = imei,
                             eventType = ImeiLifecycleEvent.EVENT_SOLD,
-                            timestamp = s.saleId,
+                            timestamp = sale?.saleDate ?: System.currentTimeMillis(),
                             title = "Sold to Customer",
                             details = "Invoice #${s.saleId} • Sold at ${s.totalPrice.money()}",
                             referenceId = "INV-${s.saleId}"
@@ -176,16 +178,24 @@ class ImeiTrackerFragment : Fragment() {
 
             renderTimeline(events)
 
-            // Setup buttons
+            // Setup buttons without fabricated sample fallbacks
             binding.btnViewInvoice.setOnClickListener {
-                val invoiceId = asset?.saleInvoiceId?.takeIf { it > 0 } ?: saleItems.firstOrNull()?.saleId ?: 2891L
-                Toast.makeText(requireContext(), "Opening Invoice #INV-$invoiceId", Toast.LENGTH_SHORT).show()
+                val invoiceId = asset?.saleInvoiceId?.takeIf { it > 0 } ?: saleItems.firstOrNull()?.saleId
+                if (invoiceId != null) {
+                    Toast.makeText(requireContext(), "Invoice #INV-$invoiceId", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(requireContext(), "No sale invoice recorded for this IMEI yet.", Toast.LENGTH_SHORT).show()
+                }
             }
 
             binding.btnViewCustomer.setOnClickListener {
-                val custName = asset?.customerName?.takeIf { it.isNotEmpty() } ?: "Muhammad Ali"
-                val custPhone = asset?.customerPhone?.takeIf { it.isNotEmpty() } ?: "0300-1234567"
-                Toast.makeText(requireContext(), "Customer: $custName ($custPhone)", Toast.LENGTH_LONG).show()
+                val custName = asset?.customerName?.takeIf { it.isNotEmpty() }
+                val custPhone = asset?.customerPhone?.takeIf { it.isNotEmpty() }
+                if (custName != null) {
+                    Toast.makeText(requireContext(), "Customer: $custName${if (custPhone != null) " ($custPhone)" else ""}", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(requireContext(), "No customer linked to this IMEI yet.", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

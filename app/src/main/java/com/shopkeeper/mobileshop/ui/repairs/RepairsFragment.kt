@@ -262,10 +262,15 @@ class RepairsFragment : Fragment() {
             .setItems(statuses) { _, which ->
                 val newStatus = RepairStatus.values()[which]
                 viewLifecycleOwner.lifecycleScope.launch {
-                    val updated = repair.copy(status = newStatus)
+                    val now = System.currentTimeMillis()
+                    val updated = repair.copy(
+                        status = newStatus,
+                        deliveryDate = if (newStatus == RepairStatus.DELIVERED) (repair.deliveryDate ?: now) else repair.deliveryDate,
+                        updatedAt = now
+                    )
                     repository.updateRepair(updated)
                     onUpdated(updated)
-                    Toast.makeText(requireContext(), "Status updated to ${newStatus.name}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "Status updated to ${newStatus.name.replace('_', ' ')}", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("Cancel", null)

@@ -21,40 +21,32 @@ object InboundSyncEngine {
             val thisSyncStart = System.currentTimeMillis()
             val outboxDao = db.outboxDao()
 
-            // 1. Inbound Products
-            totalApplied += syncProducts(db, shopRef, cursor, outboxDao)
+            // Fetch collections directly so a transient failure prevents advancing the sync cursor permanently
+            val allSucceeded = runCatching {
+                totalApplied += syncProducts(db, shopRef, cursor, outboxDao)
+                totalApplied += syncCustomers(db, shopRef, cursor, outboxDao)
+                totalApplied += syncImeiAssets(db, shopRef, cursor, outboxDao)
+                totalApplied += syncRepairs(db, shopRef, cursor, outboxDao)
+                totalApplied += syncSales(db, shopRef, cursor, outboxDao)
+                totalApplied += syncExpenses(db, shopRef, cursor, outboxDao)
+                totalApplied += syncCashClosings(db, shopRef, cursor, outboxDao)
+                totalApplied += syncPayments(db, shopRef, cursor, outboxDao)
+                totalApplied += syncSuppliers(db, shopRef, cursor, outboxDao)
+                true
+            }.getOrElse { e ->
+                Log.e(TAG, "Inbound sync collection error; keeping cursor at $cursor", e)
+                SyncPreferences.setLastError(context, e.localizedMessage)
+                false
+            }
 
-            // 2. Inbound Customers
-            totalApplied += syncCustomers(db, shopRef, cursor, outboxDao)
-
-            // 3. Inbound IMEI Assets
-            totalApplied += syncImeiAssets(db, shopRef, cursor, outboxDao)
-
-            // 4. Inbound Repairs
-            totalApplied += syncRepairs(db, shopRef, cursor, outboxDao)
-
-            // 5. Inbound Sales (with transaction-safe inventory & IMEI updates)
-            totalApplied += syncSales(db, shopRef, cursor, outboxDao)
-
-            // 6. Inbound Expenses
-            totalApplied += syncExpenses(db, shopRef, cursor, outboxDao)
-
-            // 7. Inbound Cash Closings
-            totalApplied += syncCashClosings(db, shopRef, cursor, outboxDao)
-
-            // 8. Inbound Payments
-            totalApplied += syncPayments(db, shopRef, cursor, outboxDao)
-
-            // 9. Inbound Suppliers
-            totalApplied += syncSuppliers(db, shopRef, cursor, outboxDao)
-
-            // Persist metrics & sync high-water mark
             if (totalApplied > 0) {
                 SyncPreferences.incrementDownloadedCount(context, totalApplied)
             }
-            SyncPreferences.setLastSyncCursor(context, thisSyncStart)
-            SyncPreferences.setLastSyncTimestamp(context, thisSyncStart)
-            Log.d(TAG, "Inbound sync completed successfully. $totalApplied entities synchronized from cloud.")
+            if (allSucceeded) {
+                SyncPreferences.setLastSyncCursor(context, thisSyncStart)
+                SyncPreferences.setLastSyncTimestamp(context, thisSyncStart)
+                Log.d(TAG, "Inbound sync completed successfully. $totalApplied entities synchronized from cloud.")
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Inbound sync encountered error", e)
             SyncPreferences.setLastError(context, e.localizedMessage)
@@ -90,12 +82,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("products")
+        val docs = shopRef.collection("products")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -265,12 +255,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("customers")
+        val docs = shopRef.collection("customers")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -347,12 +335,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("imei_assets")
+        val docs = shopRef.collection("imei_assets")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -447,12 +433,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("repairs")
+        val docs = shopRef.collection("repairs")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -548,12 +532,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("sales")
+        val docs = shopRef.collection("sales")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -611,10 +593,18 @@ object InboundSyncEngine {
                             val imei = rawItem["imei"]?.toString() ?: ""
                             val productId = (rawItem["productId"] as? Number)?.toLong() ?: 0L
 
+                            val productCloudId = rawItem["productCloudId"]?.toString().orEmpty()
+                            val matchedProduct = when {
+                                productCloudId.isNotBlank() -> db.productDao().getByCloudId(productCloudId)
+                                imei.isNotBlank() -> db.productDao().getByImei(imei)
+                                else -> null
+                            }
+                            val localProductId = matchedProduct?.id ?: 0L
+
                             saleItems.add(
                                 SaleItem(
                                     saleId = insertedSaleId,
-                                    productId = productId,
+                                    productId = localProductId,
                                     productName = productName,
                                     quantity = quantity,
                                     unitPrice = unitPrice,
@@ -623,9 +613,9 @@ object InboundSyncEngine {
                                 )
                             )
 
-                            // Atomic inventory decrement
-                            if (productId > 0) {
-                                db.productDao().reduceStock(productId, quantity)
+                            // Atomic inventory decrement only when matched safely on this device
+                            if (localProductId > 0L) {
+                                db.productDao().reduceStock(localProductId, quantity)
                             }
                             // Atomic IMEI status update
                             if (imei.isNotBlank()) {
@@ -660,12 +650,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("expenses")
+        val docs = shopRef.collection("expenses")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -741,12 +729,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("cash_closing")
+        val docs = shopRef.collection("cash_closing")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -803,12 +789,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("payments")
+        val docs = shopRef.collection("payments")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {
@@ -872,12 +856,10 @@ object InboundSyncEngine {
         outboxDao: com.shopkeeper.mobileshop.data.db.dao.OutboxDao
     ): Int {
         var applied = 0
-        val docs = runCatching {
-            shopRef.collection("suppliers")
+        val docs = shopRef.collection("suppliers")
                 .whereGreaterThan("updatedAt", cursor)
                 .get()
                 .await()
-        }.getOrNull() ?: return 0
 
         for (doc in docs.documents) {
             try {

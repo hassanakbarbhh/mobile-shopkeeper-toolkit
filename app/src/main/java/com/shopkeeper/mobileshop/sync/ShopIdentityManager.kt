@@ -33,7 +33,7 @@ object ShopIdentityManager {
         // Try getting from current user
         val currentUser = UserAuthManager.getCurrentUser(context)
         val candidate = if (!currentUser?.email.isNullOrBlank()) {
-            "SHOP_" + Math.abs(currentUser.email.hashCode()).toString().take(6)
+            "SHOP_" + (currentUser.email.hashCode() and 0x7FFFFFFF).toString().take(6)
         } else {
             "SHOP_MAIN"
         }
@@ -44,7 +44,16 @@ object ShopIdentityManager {
     fun setShopId(context: Context, shopId: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_SHOP_ID, shopId)
+            .putString(KEY_SHOP_ID, shopId.trim())
+            .remove(KEY_ORG_ID)
+            .apply()
+    }
+
+    fun clearShopIdentity(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_SHOP_ID)
+            .remove(KEY_ORG_ID)
             .apply()
     }
 

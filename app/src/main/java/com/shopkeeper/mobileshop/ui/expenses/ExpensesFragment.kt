@@ -61,8 +61,15 @@ class ExpensesFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             repository.allExpenses.collectLatest { list ->
                 adapter.submitList(list)
-                val total = list.sumOf { it.amount }
-                binding.tvMonthTotal.text = total.money()
+                val monthStart = Calendar.getInstance().apply {
+                    set(Calendar.DAY_OF_MONTH, 1)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val monthTotal = list.filter { it.date >= monthStart }.sumOf { it.amount }
+                binding.tvMonthTotal.text = monthTotal.money()
             }
         }
     }

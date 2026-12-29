@@ -21,8 +21,11 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox_operations WHERE status = :status ORDER BY createdAt ASC")
     fun getOperationsByStatus(status: String = OutboxOperation.STATUS_PENDING): Flow<List<OutboxOperation>>
 
-    @Query("SELECT * FROM outbox_operations WHERE status IN ('PENDING', 'FAILED') ORDER BY createdAt ASC")
+    @Query("SELECT * FROM outbox_operations WHERE status IN ('PENDING', 'FAILED') AND retryCount < 5 ORDER BY createdAt ASC")
     suspend fun getPendingList(): List<OutboxOperation>
+
+    @Query("UPDATE outbox_operations SET status = 'PENDING', errorMessage = 'Recovered interrupted upload' WHERE status = 'UPLOADING'")
+    suspend fun resetStuckUploading()
 
     @Query("SELECT COUNT(*) > 0 FROM outbox_operations WHERE entityType = :entityType AND entityId = :entityId AND status IN ('PENDING', 'UPLOADING')")
     suspend fun hasPendingMutation(entityType: String, entityId: String): Boolean
@@ -30,7 +33,7 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox_operations WHERE entityType = :entityType AND entityId = :entityId AND status IN ('PENDING', 'UPLOADING') ORDER BY createdAt DESC LIMIT 1")
     suspend fun getPendingForEntity(entityType: String, entityId: String): OutboxOperation?
 
-    @Query("SELECT COUNT(*) FROM outbox_operations WHERE status = 'PENDING' OR status = 'FAILED'")
+    @Query("SELECT COUNT(*) FROM outbox_operations WHERE status IN ('PENDING', 'FAILED') AND retryCount < 5")
     fun getPendingCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM outbox_operations WHERE status = 'COMPLETED'")

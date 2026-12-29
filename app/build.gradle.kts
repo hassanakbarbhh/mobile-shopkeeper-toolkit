@@ -17,8 +17,8 @@ android {
     applicationId = "com.shopkeeper.mobileshop"
     minSdk = 26
     targetSdk = 36
-    versionCode = 7
-    versionName = "6.0.0"
+    versionCode = 8
+    versionName = "6.1.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

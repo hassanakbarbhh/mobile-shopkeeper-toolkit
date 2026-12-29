@@ -1,7 +1,6 @@
 package com.shopkeeper.mobileshop.utils
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
@@ -21,9 +20,13 @@ object PdfInvoiceGenerator {
         total: Double
     ): File? {
         val pdfDocument = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create() // A4 size
-        val page = pdfDocument.startPage(pageInfo)
-        val canvas: Canvas = page.canvas
+        val pageWidth = 595
+        val pageHeight = 842
+        val bottomMargin = 60f
+
+        var pageNumber = 1
+        var page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+        var canvas = page.canvas
 
         val paint = Paint().apply {
             color = Color.BLACK
@@ -31,44 +34,57 @@ object PdfInvoiceGenerator {
         }
 
         var yPos = 50f
-        
+
         // Shop Name
         paint.textSize = 24f
         paint.isFakeBoldText = true
         canvas.drawText(shopName, 50f, yPos, paint)
         yPos += 40f
-        
+
         // Title
         paint.textSize = 18f
         paint.isFakeBoldText = false
         canvas.drawText("Sales Invoice", 50f, yPos, paint)
         yPos += 30f
 
-        // Date
+        // Date & Customer
         val dateStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
         paint.textSize = 14f
         canvas.drawText("Date: $dateStr", 50f, yPos, paint)
         yPos += 20f
-
-        // Customer
         canvas.drawText("Customer: $customerName", 50f, yPos, paint)
         yPos += 40f
 
         // Items Header
         paint.isFakeBoldText = true
         canvas.drawText("Item", 50f, yPos, paint)
-        canvas.drawText("Price", 450f, yPos, paint)
-        yPos += 20f
-        
+        canvas.drawText("Price", 430f, yPos, paint)
+        yPos += 14f
         canvas.drawLine(50f, yPos, 545f, yPos, paint)
-        yPos += 20f
+        yPos += 22f
 
-        // Items List
+        // Items List with pagination
         paint.isFakeBoldText = false
         items.forEach { (name, price) ->
-            canvas.drawText(name, 50f, yPos, paint)
-            canvas.drawText(String.format(Locale.getDefault(), "Rs %.2f", price), 450f, yPos, paint)
+            if (yPos > pageHeight - bottomMargin) {
+                pdfDocument.finishPage(page)
+                pageNumber++
+                page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                canvas = page.canvas
+                yPos = 50f
+                paint.textSize = 14f
+            }
+            canvas.drawText(name.take(42), 50f, yPos, paint)
+            canvas.drawText(price.money(), 430f, yPos, paint)
             yPos += 20f
+        }
+
+        if (yPos > pageHeight - bottomMargin - 40f) {
+            pdfDocument.finishPage(page)
+            pageNumber++
+            page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            canvas = page.canvas
+            yPos = 50f
         }
 
         yPos += 10f
@@ -78,8 +94,8 @@ object PdfInvoiceGenerator {
         // Total
         paint.textSize = 18f
         paint.isFakeBoldText = true
-        canvas.drawText("Total:", 350f, yPos, paint)
-        canvas.drawText(String.format(Locale.getDefault(), "Rs %.2f", total), 450f, yPos, paint)
+        canvas.drawText("Total:", 340f, yPos, paint)
+        canvas.drawText(total.money(), 430f, yPos, paint)
 
         pdfDocument.finishPage(page)
 
@@ -90,7 +106,10 @@ object PdfInvoiceGenerator {
 
         val file = File(directory, "Invoice_${System.currentTimeMillis()}.pdf")
         return try {
-            pdfDocument.writeTo(FileOutputStream(file))
+            FileOutputStream(file).use { out ->
+                pdfDocument.writeTo(out)
+                out.flush()
+            }
             file
         } catch (e: Exception) {
             e.printStackTrace()

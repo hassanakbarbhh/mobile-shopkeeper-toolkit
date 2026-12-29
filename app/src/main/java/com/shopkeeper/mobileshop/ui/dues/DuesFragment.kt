@@ -18,10 +18,7 @@ import com.shopkeeper.mobileshop.data.db.entity.Sale
 import com.shopkeeper.mobileshop.data.repository.ShopRepository
 import com.shopkeeper.mobileshop.databinding.DialogReceivePaymentBinding
 import com.shopkeeper.mobileshop.databinding.FragmentDuesBinding
-
 import com.shopkeeper.mobileshop.domain.UdhaarAgingAnalyzer
-import android.net.Uri
-import android.content.Intent
 import com.shopkeeper.mobileshop.utils.money
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -65,7 +62,9 @@ class DuesFragment : Fragment() {
                     val customer = if (custId != null) repository.getCustomer(custId) else null
                     val phone = customer?.phone
                     if (!phone.isNullOrBlank()) {
-                        val msg = "Assalam-o-Alaikum ${sale.customerName}, reminder regarding pending balance of ${sale.finalAmount.money()} on invoice #${sale.invoiceNumber}."
+                        val received = repository.getReceivedForSale(sale.id)
+                        val remaining = (sale.finalAmount - received).coerceAtLeast(0.0)
+                        val msg = "Assalam-o-Alaikum ${sale.customerName}, reminder regarding pending balance of ${remaining.money()} on invoice #${sale.invoiceNumber}."
                         com.shopkeeper.mobileshop.utils.ExportManager.shareWhatsApp(requireContext(), phone, msg)
                     } else {
                         Toast.makeText(requireContext(), "No phone number available for ${sale.customerName}", Toast.LENGTH_SHORT).show()
@@ -78,26 +77,29 @@ class DuesFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             repository.dueSales.collectLatest { list ->
-                adapter.submitList(list)
-                binding.tvNoDues.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-                
-                val totalOutstanding = list.sumOf { it.finalAmount }
+                val balances = mutableMapOf<Long, Double>()
+                for (sale in list) {
+                    val received = repository.getReceivedForSale(sale.id)
+                    balances[sale.id] = (sale.finalAmount - received).coerceAtLeast(0.0)
+                }
+                val activeDues = list.filter { (balances[it.id] ?: 0.0) > 0.01 }
+                adapter.submitList(activeDues)
+                binding.tvNoDues.visibility = if (activeDues.isEmpty()) View.VISIBLE else View.GONE
+
+                val totalOutstanding = activeDues.sumOf { balances[it.id] ?: 0.0 }
                 binding.tvTotalOutstanding.text = totalOutstanding.money()
 
                 val analyzer = UdhaarAgingAnalyzer()
-                val criticals = list.filter { analyzer.getAgingCategory(it.saleDate).contains("Critical") }
-                val overdue = criticals.sumOf { it.finalAmount }
+                val criticals = activeDues.filter { analyzer.getAgingCategory(it.saleDate).contains("Critical") }
+                val overdue = criticals.sumOf { balances[it.id] ?: 0.0 }
                 binding.tvOverdueAmount.text = overdue.money()
                 binding.tvDueSoonAmount.text = (totalOutstanding - overdue).coerceAtLeast(0.0).money()
 
                 if (criticals.isNotEmpty()) {
                     binding.cardCallToday.visibility = View.VISIBLE
                     val top3 = criticals.take(3)
-                    val text = top3.joinToString("\n") { "• ${it.customerName}: ${it.finalAmount.money()}" }
-                    binding.tvCallTodayList.text = text
-                    binding.cardCallToday.setOnClickListener {
-                        // Action could be to call the first one or open dialer
-                        // We'll leave it as an alert for now.
+                    binding.tvCallTodayList.text = top3.joinToString("\n") {
+                        "• ${it.customerName}: ${(balances[it.id] ?: 0.0).money()}"
                     }
                 } else {
                     binding.cardCallToday.visibility = View.GONE
@@ -107,43 +109,53 @@ class DuesFragment : Fragment() {
     }
 
     private fun showReceiveDialog(sale: Sale) {
-        val dBinding = DialogReceivePaymentBinding.inflate(layoutInflater)
-        val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Collect Payment")
-            .setView(dBinding.root)
-            .create()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val received = repository.getReceivedForSale(sale.id)
+            val remaining = (sale.finalAmount - received).coerceAtLeast(0.0)
+            if (_binding == null) return@launch
 
-        dBinding.tvDueSummary.text = "Customer: ${sale.customerName}\nPending Amount: ${sale.finalAmount.money()}"
-        dBinding.etReceiveAmount.setText(sale.finalAmount.toString())
+            val dBinding = DialogReceivePaymentBinding.inflate(layoutInflater)
+            val dialog = MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Collect Payment")
+                .setView(dBinding.root)
+                .create()
 
-        val methods = PaymentMethod.values().map { it.name }
-        dBinding.spReceiveMethod.adapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, methods)
+            dBinding.tvDueSummary.text = "Customer: ${sale.customerName}\nInvoice Total: ${sale.finalAmount.money()}\nPaid: ${received.money()}\nRemaining Balance: ${remaining.money()}"
+            dBinding.etReceiveAmount.setText(String.format(java.util.Locale.US, "%.2f", remaining))
 
-        dBinding.btnReceive.setOnClickListener {
-            val amount = dBinding.etReceiveAmount.text.toString().toDoubleOrNull() ?: 0.0
-            if (amount <= 0.0) {
-                Toast.makeText(requireContext(), "Valid amount required", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+            val methods = PaymentMethod.values().map { it.name }
+            dBinding.spReceiveMethod.adapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, methods)
+
+            dBinding.btnReceive.setOnClickListener {
+                val amount = dBinding.etReceiveAmount.text.toString().toDoubleOrNull() ?: 0.0
+                if (amount <= 0.0) {
+                    Toast.makeText(requireContext(), "Valid amount required", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (amount > remaining + 0.01) {
+                    Toast.makeText(requireContext(), "Amount exceeds remaining balance (${remaining.money()})", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                val method = PaymentMethod.valueOf(dBinding.spReceiveMethod.selectedItem.toString())
+                val payment = Payment(
+                    saleId = sale.id,
+                    customerId = sale.customerId,
+                    amount = amount,
+                    paymentMethod = method,
+                    paymentType = PaymentType.RECEIVED,
+                    notes = "Collected udhaar"
+                )
+
+                viewLifecycleOwner.lifecycleScope.launch {
+                    repository.recordPayment(payment)
+                    dialog.dismiss()
+                    Toast.makeText(requireContext(), "Payment recorded! Status updated.", Toast.LENGTH_SHORT).show()
+                }
             }
 
-            val method = PaymentMethod.valueOf(dBinding.spReceiveMethod.selectedItem.toString())
-            val payment = Payment(
-                saleId = sale.id,
-                customerId = sale.customerId,
-                amount = amount,
-                paymentMethod = method,
-                paymentType = PaymentType.RECEIVED,
-                notes = "Collected udhaar"
-            )
-
-            viewLifecycleOwner.lifecycleScope.launch {
-                repository.recordPayment(payment)
-                dialog.dismiss()
-                Toast.makeText(requireContext(), "Payment recorded! Status updated.", Toast.LENGTH_SHORT).show()
-            }
+            dialog.show()
         }
-
-        dialog.show()
     }
 
     override fun onDestroyView() {
@@ -151,4 +163,3 @@ class DuesFragment : Fragment() {
         _binding = null
     }
 }
-// Block B: UI Wiring complete

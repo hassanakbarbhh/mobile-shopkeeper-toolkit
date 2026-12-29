@@ -189,24 +189,10 @@ class NewSaleFragment : Fragment() {
         }
     }
 
-    private fun addProductToCart(product: com.shopkeeper.mobileshop.data.db.entity.Product) {
-        val existing = cartItems.find { it.productId == product.id }
-        if (existing != null) {
-            val idx = cartItems.indexOf(existing)
-            cartItems[idx] = existing.copy(quantity = existing.quantity + 1)
-        } else {
-            cartItems.add(
-                com.shopkeeper.mobileshop.data.db.entity.SaleItem(
-                    saleId = 0,
-                    productId = product.id,
-                    productName = product.name,
-                    quantity = 1,
-                    unitPrice = product.sellingPrice,
-                    totalPrice = product.sellingPrice
-                )
-            )
-        }
-        updateCartUi()
+    private var recalcJob: kotlinx.coroutines.Job? = null
+
+    private fun addProductToCart(product: Product) {
+        addToCart(product)
     }
 
     private fun setupListeners() {
@@ -244,30 +230,33 @@ class NewSaleFragment : Fragment() {
     }
 
     private fun recalculateTotals() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        recalcJob?.cancel()
+        recalcJob = viewLifecycleOwner.lifecycleScope.launch {
+            val currentBinding = _binding ?: return@launch
             val subtotal = cartItems.sumOf { it.totalPrice }
-            val discount = binding.etDiscount.text.toString().toDoubleOrNull() ?: 0.0
-            val tax = binding.etTax.text.toString().toDoubleOrNull() ?: 0.0
+            val discount = (currentBinding.etDiscount.text.toString().toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+            val tax = (currentBinding.etTax.text.toString().toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
             val grandTotal = (subtotal - discount + tax).coerceAtLeast(0.0)
 
-            binding.tvSubtotal.text = subtotal.money()
-            binding.tvTotal.text = grandTotal.money()
+            currentBinding.tvSubtotal.text = subtotal.money()
+            currentBinding.tvTotal.text = grandTotal.money()
 
-            val isCredit = binding.chipGroupPayment.checkedChipId == R.id.chipCredit
+            val isCredit = currentBinding.chipGroupPayment.checkedChipId == R.id.chipCredit
             if (isCredit) {
-                val paidNow = binding.etPaidNow.text.toString().toDoubleOrNull() ?: 0.0
+                val paidNow = (currentBinding.etPaidNow.text.toString().toDoubleOrNull() ?: 0.0).coerceIn(0.0, grandTotal)
                 val due = (grandTotal - paidNow).coerceAtLeast(0.0)
-                binding.tvRemainingDue.text = "Remaining Balance (Udhaar): ${due.money()}"
+                currentBinding.tvRemainingDue.text = "Remaining Balance (Udhaar): ${due.money()}"
             }
 
             var totalPurchasePrice = 0.0
-            for (item in cartItems) {
+            for (item in cartItems.toList()) {
                 val product = repository.getProduct(item.productId)
                 totalPurchasePrice += (product?.purchasePrice ?: 0.0) * item.quantity
             }
+            val b = _binding ?: return@launch
             val marginGuard = MarginGuard()
             val isAcceptable = marginGuard.isMarginAcceptable(grandTotal, totalPurchasePrice, 3.0)
-            binding.tvMarginWarning.visibility = if (!isAcceptable && totalPurchasePrice > 0) View.VISIBLE else View.GONE
+            b.tvMarginWarning.visibility = if (!isAcceptable && totalPurchasePrice > 0) View.VISIBLE else View.GONE
         }
     }
 
@@ -328,7 +317,7 @@ class NewSaleFragment : Fragment() {
         updateCartUi()
     }
 
-    private fun completeSale() {
+    private fun completeSale(ownerDiscountApproved: Boolean = false) {
         if (cartItems.isEmpty()) {
             Toast.makeText(requireContext(), "Please add at least one product", Toast.LENGTH_SHORT).show()
             return
@@ -336,18 +325,39 @@ class NewSaleFragment : Fragment() {
 
         val custName = binding.actvCustomer.text?.toString()?.trim().orEmpty().ifEmpty { "Walk-in Customer" }
         val subtotal = cartItems.sumOf { it.totalPrice }
-        val discount = binding.etDiscount.text.toString().toDoubleOrNull() ?: 0.0
-        val tax = binding.etTax.text.toString().toDoubleOrNull() ?: 0.0
+        val rawDiscount = binding.etDiscount.text.toString().toDoubleOrNull() ?: 0.0
+        val rawTax = binding.etTax.text.toString().toDoubleOrNull() ?: 0.0
+        if (rawDiscount < 0.0 || rawTax < 0.0) {
+            Toast.makeText(requireContext(), "Discount and tax cannot be negative.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (rawDiscount > subtotal) {
+            Toast.makeText(requireContext(), "Discount cannot exceed subtotal.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val discount = rawDiscount
+        val tax = rawTax
         val grandTotal = (subtotal - discount + tax).coerceAtLeast(0.0)
 
-
         val discountApprovalGuard = DiscountApprovalGuard()
-        if (discountApprovalGuard.requiresOwnerApproval(discount, subtotal, 15.0)) {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Owner Approval Required")
-                .setMessage("This discount exceeds the 15% maximum threshold. Please have the owner approve this transaction.")
-                .setPositiveButton("OK", null)
-                .show()
+        if (!ownerDiscountApproved && discountApprovalGuard.requiresOwnerApproval(discount, subtotal, 15.0)) {
+            val mode = com.shopkeeper.mobileshop.utils.AppPreferences.getActiveMode(requireContext())
+            val isOwner = mode == com.shopkeeper.mobileshop.utils.AppMode.SHOP_OWNER ||
+                mode == com.shopkeeper.mobileshop.utils.AppMode.OWNER
+            if (isOwner) {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Confirm High Discount")
+                    .setMessage("This discount exceeds 15% of the subtotal. Proceed as Shop Owner?")
+                    .setPositiveButton("Approve & Complete") { _, _ -> completeSale(ownerDiscountApproved = true) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Owner Approval Required")
+                    .setMessage("This discount exceeds the 15% maximum threshold. Please have the owner approve this transaction.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
             return
         }
         val method = when (binding.chipGroupPayment.checkedChipId) {

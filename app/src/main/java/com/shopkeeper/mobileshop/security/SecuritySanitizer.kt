@@ -30,6 +30,16 @@ object SecuritySanitizer {
     }
 
     /**
+     * Trims and strips ASCII control characters without HTML-escaping.
+     * Use for emails, names, and shop fields persisted to Firebase/Room.
+     */
+    fun stripControlChars(input: String?): String {
+        if (input.isNullOrBlank()) return ""
+        return input.trim()
+            .replace(Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]"), "")
+    }
+
+    /**
      * Reverses HTML entity escaping for display when needed.
      */
     fun unescape(input: String?): String {

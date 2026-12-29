@@ -10,10 +10,10 @@ interface SupplierDao {
     @Update suspend fun update(s: Supplier)
     @Delete suspend fun delete(s: Supplier)
 
-    @Query("SELECT * FROM suppliers ORDER BY name ASC")
+    @Query("SELECT * FROM suppliers WHERE isDeleted = 0 ORDER BY name ASC")
     fun getAll(): Flow<List<Supplier>>
 
-    @Query("SELECT * FROM suppliers WHERE id = :id")
+    @Query("SELECT * FROM suppliers WHERE id = :id AND isDeleted = 0")
     suspend fun getById(id: Long): Supplier?
 
     @Query("SELECT * FROM suppliers WHERE cloudId = :cloudId LIMIT 1")

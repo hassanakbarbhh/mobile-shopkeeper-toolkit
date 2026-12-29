@@ -21,13 +21,18 @@ import java.util.Locale
 
 object ExportManager {
 
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault())
-    private val displayDateFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-    private val shortDateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+    private val dateFormat get() = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault())
+    private val displayDateFormat get() = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+    private val shortDateFormat get() = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
     private fun escapeCsv(value: Any?): String {
         if (value == null) return ""
-        val str = value.toString()
+        val raw = value.toString()
+        val str = if (raw.isNotEmpty() && raw[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$raw"
+        } else {
+            raw
+        }
         return if (str.contains(",") || str.contains("\"") || str.contains("\n") || str.contains("\r")) {
             "\"" + str.replace("\"", "\"\"") + "\""
         } else {
@@ -1095,8 +1100,12 @@ object ExportManager {
 
     fun shareWhatsApp(context: Context, phone: String, message: String) {
         try {
-            val cleanPhone = phone.replace(Regex("[^0-9+]"), "")
-            val url = "https://wa.me/$cleanPhone?text=${Uri.encode(message)}"
+            val cleanPhone = phone.replace(Regex("[^0-9]"), "")
+            val url = if (cleanPhone.isNotBlank()) {
+                "https://wa.me/$cleanPhone?text=${Uri.encode(message)}"
+            } else {
+                "https://api.whatsapp.com/send?text=${Uri.encode(message)}"
+            }
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

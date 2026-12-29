@@ -63,27 +63,31 @@ class CashClosingFragment : Fragment() {
     }
 
     private fun loadCashData() {
-        val startOfDay = selectedDate.apply {
+        val startCal = (selectedDate.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-
-        val endOfDay = selectedDate.apply {
+        }
+        val endCal = (selectedDate.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 23)
             set(Calendar.MINUTE, 59)
             set(Calendar.SECOND, 59)
             set(Calendar.MILLISECOND, 999)
-        }.timeInMillis
+        }
+        val startOfDay = startCal.timeInMillis
+        val endOfDay = endCal.timeInMillis
 
         val db = AppDatabase.getDatabase(requireContext())
 
         viewLifecycleOwner.lifecycleScope.launch {
-            // Cash Sales
+            // Only PAID CASH sales (credit sales are tracked via Payments when collected)
             val salesList = db.saleDao().getSalesByDateRange(startOfDay, endOfDay).first()
-            cashSales = salesList.filter { it.paymentMethod == PaymentMethod.CASH }
-                .sumOf { it.finalAmount }
+            cashSales = salesList.filter {
+                it.paymentMethod == PaymentMethod.CASH &&
+                    it.paymentStatus == com.shopkeeper.mobileshop.data.db.entity.PaymentStatus.PAID &&
+                    !it.isDeleted
+            }.sumOf { it.finalAmount }
             binding.tvCashSales.text = "+ " + cashSales.money()
 
             // Expenses
@@ -91,9 +95,15 @@ class CashClosingFragment : Fragment() {
             cashExpenses = expensesSum
             binding.tvCashExpenses.text = "- " + cashExpenses.money()
 
-            // Customer Payments
-            val paymentsSum = db.paymentDao().sumInRange(startOfDay, endOfDay).first() ?: 0.0
-            customerPayments = paymentsSum
+            // Cash Customer Payments (subtracting refunds, excluding card/UPI/bank)
+            val allPayments = db.paymentDao().getAllPayments().first()
+            customerPayments = allPayments.filter {
+                !it.isDeleted &&
+                    it.paymentDate in startOfDay..endOfDay &&
+                    it.paymentMethod == PaymentMethod.CASH
+            }.sumOf {
+                if (it.paymentType == com.shopkeeper.mobileshop.data.db.entity.PaymentType.REFUND) -it.amount else it.amount
+            }
             binding.tvCustomerPayments.text = "+ " + customerPayments.money()
 
             // Supplier Purchases (Cash Outward)

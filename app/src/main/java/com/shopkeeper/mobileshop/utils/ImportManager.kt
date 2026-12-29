@@ -26,7 +26,7 @@ object ImportManager {
         20W USB-C Fast Charger,Apple,ACCESSORY,25,2200,3500,,,,,White
         67W GaN Super Fast Charger,Xiaomi,CHARGER,15,1800,2800,,,,,White
         AirPods Pro 2 ANC,Apple,ACCESSORY,6,48000,56000,,,,,White
-        Privacy Glass Protector 15 Pro,Baseus,PROTECTOR,50,300,800,,,,,Clear
+        Privacy Glass Protector 15 Pro,Baseus,SCREEN_PROTECTOR,50,300,800,,,,,Clear
     """.trimIndent()
 
     val SAMPLE_CUSTOMERS_CSV = """

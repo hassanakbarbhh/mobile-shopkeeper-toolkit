@@ -14,9 +14,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE cloudId = :cloudId LIMIT 1")
     suspend fun getByCloudId(cloudId: String): Expense?
 
-    @Query("SELECT * FROM expenses ORDER BY date DESC")
+    @Query("SELECT * FROM expenses WHERE isDeleted = 0 ORDER BY date DESC")
     fun getAll(): Flow<List<Expense>>
 
-    @Query("SELECT SUM(amount) FROM expenses WHERE date BETWEEN :start AND :end")
+    @Query("SELECT SUM(amount) FROM expenses WHERE isDeleted = 0 AND date BETWEEN :start AND :end")
     fun sumInRange(start: Long, end: Long): Flow<Double?>
 }

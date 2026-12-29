@@ -12,24 +12,24 @@ interface CustomerDao {
     @Query("DELETE FROM customers") suspend fun deleteAllCustomers()
     @Query("SELECT COUNT(*) FROM customers WHERE isDeleted = 1") suspend fun deleteDummyCustomers(): Int
 
-    @Query("SELECT * FROM customers ORDER BY name ASC")
+    @Query("SELECT * FROM customers WHERE isDeleted = 0 ORDER BY name ASC")
     fun getAllCustomers(): Flow<List<Customer>>
 
-    @Query("SELECT * FROM customers ORDER BY name ASC")
+    @Query("SELECT * FROM customers WHERE isDeleted = 0 ORDER BY name ASC")
     suspend fun getAllCustomersList(): List<Customer>
 
-    @Query("SELECT * FROM customers WHERE id = :id")
+    @Query("SELECT * FROM customers WHERE id = :id AND isDeleted = 0")
     suspend fun getCustomerById(id: Long): Customer?
 
     @Query("SELECT * FROM customers WHERE cloudId = :cloudId LIMIT 1")
     suspend fun getByCloudId(cloudId: String): Customer?
 
-    @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
+    @Query("SELECT * FROM customers WHERE phone = :phone AND isDeleted = 0 LIMIT 1")
     suspend fun getByPhone(phone: String): Customer?
 
-    @Query("SELECT * FROM customers WHERE name LIKE :query OR phone LIKE :query")
+    @Query("SELECT * FROM customers WHERE isDeleted = 0 AND (name LIKE :query OR phone LIKE :query)")
     fun searchCustomers(query: String): Flow<List<Customer>>
 
-    @Query("SELECT COUNT(*) FROM customers")
+    @Query("SELECT COUNT(*) FROM customers WHERE isDeleted = 0")
     fun getTotalCustomerCount(): Flow<Int>
 }

@@ -20,8 +20,9 @@ object PasswordManager {
     }
 
     private fun getStoredHash(context: Context, mode: AppMode): String? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val prefKey = getPrefKeyForMode(mode)
+        if (prefKey.isBlank()) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getString(prefKey, null)
     }
 
@@ -38,11 +39,13 @@ object PasswordManager {
     }
 
     fun changeKeyForMode(context: Context, mode: AppMode, newKey: String): Boolean {
+        val prefKey = getPrefKeyForMode(mode)
+        if (prefKey.isBlank()) return false
         val trimmed = newKey.trim()
         if (trimmed.length < 4) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saltedHash = SecureStorage.hashPassword(context, trimmed)
-        prefs.edit().putString(getPrefKeyForMode(mode), saltedHash).apply()
+        prefs.edit().putString(prefKey, saltedHash).apply()
         return true
     }
 

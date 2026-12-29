@@ -63,13 +63,17 @@ class ReportsFragment : Fragment() {
                 barEntries.add(BarEntry((i + 1).toFloat(), daySales.toFloat()))
             }
 
-            // Pie chart data by Category (using dummy categories or product names if category not available)
-            // Or just profit logic if available. Let's do revenue by item name for top 4 items.
-            val itemRevenue = mutableMapOf<String, Float>()
-            allSaleItems.forEach { item ->
-                itemRevenue[item.productName] = (itemRevenue[item.productName] ?: 0f) + item.totalPrice.toFloat()
+            val activeSaleIds = allSales.map { it.id }.toSet()
+            val productMap = db.productDao().getAllProductsList().associateBy { it.id }
+
+            // Compute estimated profit by top 4 products from active sales only
+            val itemProfit = mutableMapOf<String, Float>()
+            allSaleItems.filter { it.saleId in activeSaleIds }.forEach { item ->
+                val cost = (productMap[item.productId]?.purchasePrice ?: 0.0) * item.quantity
+                val profit = (item.totalPrice - cost).coerceAtLeast(0.0).toFloat()
+                itemProfit[item.productName] = (itemProfit[item.productName] ?: 0f) + profit
             }
-            val topItems = itemRevenue.entries.sortedByDescending { it.value }.take(4)
+            val topItems = itemProfit.entries.filter { it.value > 0f }.sortedByDescending { it.value }.take(4)
             val pieEntries = ArrayList<PieEntry>()
             topItems.forEach {
                 pieEntries.add(PieEntry(it.value, it.key.take(12)))

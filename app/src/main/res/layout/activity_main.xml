@@ -11,20 +11,26 @@
 
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:background="?android:attr/colorBackground">
 
         <com.google.android.material.appbar.AppBarLayout
             android:id="@+id/app_bar_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="?attr/colorPrimary"
+            app:elevation="2dp"
+            app:liftOnScroll="true"
             android:theme="@style/ThemeOverlay.Material3.Dark.ActionBar">
 
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="?attr/actionBarSize"
+                android:background="?attr/colorPrimary"
                 app:title="@string/app_name"
-                app:titleTextColor="@color/white"/>
+                app:titleTextColor="@color/white"
+                app:navigationIconTint="@color/white" />
         </com.google.android.material.appbar.AppBarLayout>
 
         <androidx.fragment.app.FragmentContainerView
@@ -35,19 +41,20 @@
             app:defaultNavHost="true"
             app:layout_behavior="@string/appbar_scrolling_view_behavior"
             app:navGraph="@navigation/nav_graph"
-            android:layout_marginBottom="64dp"/>
+            android:layout_marginBottom="80dp" />
 
         <com.google.android.material.bottomnavigation.BottomNavigationView
             android:id="@+id/bottom_navigation"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="80dp"
             android:layout_gravity="bottom"
-            android:background="?attr/colorSurface"
-            app:elevation="8dp"
+            android:background="?attr/colorSurfaceContainerLow"
+            app:elevation="4dp"
             app:menu="@menu/bottom_nav_menu"
             app:labelVisibilityMode="labeled"
+            app:itemActiveIndicatorStyle="@style/Widget.MobileShop.BottomNavIndicator"
             app:itemIconTint="@color/selector_nav_item"
-            app:itemTextColor="@color/selector_nav_item"/>
+            app:itemTextColor="@color/selector_nav_item" />
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
@@ -56,7 +63,11 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:layout_gravity="start"
+        android:background="?attr/colorSurface"
+        app:itemHorizontalPadding="20dp"
+        app:itemIconPadding="16dp"
+        app:itemShapeAppearanceOverlay="@style/Shape.MobileShop.Small"
         app:headerLayout="@layout/nav_header"
-        app:menu="@menu/drawer_menu"/>
+        app:menu="@menu/drawer_menu" />
 
 </androidx.drawerlayout.widget.DrawerLayout>

@@ -24,12 +24,17 @@ class SecureStorageTest {
     @Test
     fun testSaltedPasswordHashingAndVerification() {
         val pass = "SuperSecretPassword123"
-        val hash = SecureStorage.hashPassword(context, pass)
-        assertTrue(hash.isNotEmpty())
-        assertTrue("Hash must use PBKDF2 prefix", hash.startsWith("pbkdf2:"))
+        val hash1 = SecureStorage.hashPassword(context, pass)
+        val hash2 = SecureStorage.hashPassword(context, pass)
+        assertTrue(hash1.isNotEmpty())
+        assertTrue("Hash must use PBKDF2 prefix", hash1.startsWith("pbkdf2:"))
+        assertTrue("Identical passwords must produce distinct salted hashes", hash1 != hash2)
 
-        assertTrue(SecureStorage.verifyPassword(context, pass, hash))
-        assertFalse(SecureStorage.verifyPassword(context, "WrongPassword", hash))
+        assertTrue(SecureStorage.verifyPassword(context, pass, hash1))
+        assertTrue(SecureStorage.verifyPassword(context, pass, hash2))
+        assertFalse(SecureStorage.verifyPassword(context, "WrongPassword", hash1))
+        assertFalse(SecureStorage.verifyPassword(context, pass, "pbkdf2:0:AAAA:deadbeef"))
+        assertFalse(SecureStorage.verifyPassword(context, pass, "pbkdf2:bad:format"))
     }
 
     @Test

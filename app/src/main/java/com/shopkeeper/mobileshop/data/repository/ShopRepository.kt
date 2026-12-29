@@ -136,18 +136,22 @@ class ShopRepository(private val db: AppDatabase) {
     fun getSalesCountBySeller(sellerId: Long) = db.saleDao().getSalesCountBySeller(sellerId)
 
     suspend fun recordPayment(payment: Payment) {
-        db.paymentDao().insert(payment)
-        payment.saleId?.let { saleId ->
-            val sale = db.saleDao().getSaleById(saleId) ?: return@let
-            val totalReceived = db.paymentDao().receivedForSale(saleId) ?: 0.0
-            val newStatus = when {
-                totalReceived >= sale.finalAmount -> PaymentStatus.PAID
-                totalReceived > 0.0 -> PaymentStatus.PARTIAL
-                else -> PaymentStatus.PENDING
+        db.withTransaction {
+            db.paymentDao().insert(payment)
+            payment.saleId?.let { saleId ->
+                val sale = db.saleDao().getSaleById(saleId) ?: return@let
+                val totalReceived = db.paymentDao().receivedForSale(saleId) ?: 0.0
+                val newStatus = when {
+                    totalReceived >= sale.finalAmount -> PaymentStatus.PAID
+                    totalReceived > 0.0 -> PaymentStatus.PARTIAL
+                    else -> PaymentStatus.PENDING
+                }
+                db.saleDao().update(sale.copy(paymentStatus = newStatus, updatedAt = System.currentTimeMillis()))
             }
-            db.saleDao().update(sale.copy(paymentStatus = newStatus))
         }
     }
+
+    suspend fun getReceivedForSale(saleId: Long): Double = db.paymentDao().receivedForSale(saleId) ?: 0.0
 
     suspend fun getSalePayments(saleId: Long) = db.paymentDao().getPaymentsForSale(saleId)
 }

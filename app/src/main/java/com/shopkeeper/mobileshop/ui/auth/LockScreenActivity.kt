@@ -1,30 +1,36 @@
 package com.shopkeeper.mobileshop.ui.auth
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.animation.AnimationUtils
 import android.widget.EditText
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
-import com.google.android.material.button.MaterialButtonToggleGroup
-
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.firebase.auth.FirebaseUser
 import com.shopkeeper.mobileshop.MainActivity
 import com.shopkeeper.mobileshop.R
 import com.shopkeeper.mobileshop.databinding.ActivityLockScreenBinding
+import com.shopkeeper.mobileshop.security.AppLockManager
+import com.shopkeeper.mobileshop.security.AppUnlockRateLimiter
+import com.shopkeeper.mobileshop.security.LoginRateLimiter
+import com.shopkeeper.mobileshop.security.PhoneAuthHelper
+import com.shopkeeper.mobileshop.security.SecureStorage
+import com.shopkeeper.mobileshop.security.SecuritySanitizer
 import com.shopkeeper.mobileshop.utils.AppMode
 import com.shopkeeper.mobileshop.utils.AppPreferences
 import com.shopkeeper.mobileshop.utils.GoogleAuthManager
+import com.shopkeeper.mobileshop.utils.PasswordManager
 import com.shopkeeper.mobileshop.utils.UserAccount
 import com.shopkeeper.mobileshop.utils.UserAuthManager
 
@@ -35,6 +41,11 @@ class LockScreenActivity : AppCompatActivity() {
     private var isSignUpMode: Boolean = false
     private var isOtpMode: Boolean = false
     private var phoneVerificationId: String? = null
+    private var hasPromptedBiometricForSession: Boolean = false
+
+    private val loginPrefs by lazy {
+        getSharedPreferences(PREFS_LOGIN_UI, Context.MODE_PRIVATE)
+    }
 
     private val googleSignInLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -66,8 +77,10 @@ class LockScreenActivity : AppCompatActivity() {
                         shopAddress = shopAddress,
                         shopCode = shopCode
                     ) { success, message, user ->
+                        if (isFinishing || isDestroyed) return@signInWithGoogle
                         setLoading(false)
                         if (success && user != null) {
+                            persistRememberedEmail(user.email)
                             Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                             onUnlocked(user.role)
                         } else {
@@ -103,18 +116,29 @@ class LockScreenActivity : AppCompatActivity() {
         binding = ActivityLockScreenBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Initialize from last active mode
-        val lastMode = AppPreferences.getActiveMode(this)
-        setRole(lastMode)
+        // Prevent bypassing lock screen via back press
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                finishAffinity()
+            }
+        })
 
+        // Initialize from last active mode, falling back safely if BASIC_USER
+        val lastMode = AppPreferences.getActiveMode(this)
+        val initialMode = if (lastMode == AppMode.BASIC_USER || lastMode == AppMode.OWNER) {
+            AppMode.SHOP_OWNER
+        } else {
+            lastMode
+        }
+        setRole(initialMode)
+
+        restoreRememberedEmail()
         setupAuthModeToggle()
         setupRoleToggle()
         setupGoogleAuth()
         setupEmailAuth()
         setupOtpAuth()
         setupBiometric()
-
-        checkExistingSession()
     }
 
     override fun onResume() {
@@ -123,8 +147,29 @@ class LockScreenActivity : AppCompatActivity() {
         checkRateLimitStatus()
     }
 
+    private fun restoreRememberedEmail() {
+        val remember = loginPrefs.getBoolean(KEY_REMEMBER_EMAIL, false)
+        val savedEmail = loginPrefs.getString(KEY_SAVED_EMAIL, "").orEmpty()
+        binding.cbRemember.isChecked = remember
+        if (remember && savedEmail.isNotBlank() && binding.etLoginEmail.text.isNullOrBlank()) {
+            binding.etLoginEmail.setText(savedEmail)
+        }
+    }
+
+    private fun persistRememberedEmail(email: String) {
+        val editor = loginPrefs.edit()
+        if (binding.cbRemember.isChecked && email.isNotBlank() && SecuritySanitizer.isValidEmail(email)) {
+            editor.putBoolean(KEY_REMEMBER_EMAIL, true)
+                .putString(KEY_SAVED_EMAIL, email.trim().lowercase())
+        } else {
+            editor.putBoolean(KEY_REMEMBER_EMAIL, false)
+                .remove(KEY_SAVED_EMAIL)
+        }
+        editor.apply()
+    }
+
     private fun checkRateLimitStatus() {
-        val (isLocked, secondsRemaining) = com.shopkeeper.mobileshop.security.LoginRateLimiter.checkLockout(this)
+        val (isLocked, secondsRemaining) = LoginRateLimiter.checkLockout(this)
         if (isLocked) {
             binding.btnLoginSubmit.isEnabled = false
             showError("Login locked: $secondsRemaining seconds remaining due to repeated failed attempts.")
@@ -135,6 +180,9 @@ class LockScreenActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_LOCKED_MODE = "EXTRA_LOCKED_MODE"
+        private const val PREFS_LOGIN_UI = "shop_login_ui_prefs"
+        private const val KEY_REMEMBER_EMAIL = "remember_email"
+        private const val KEY_SAVED_EMAIL = "saved_login_email"
     }
 
     private fun checkExistingSession() {
@@ -143,20 +191,31 @@ class LockScreenActivity : AppCompatActivity() {
         val isLockedMode = isExplicitLocked || AppPreferences.isLockEnabled(this)
 
         if (session != null) {
+            // Pending users must complete approval before entering MainActivity
+            if (session.role == AppMode.BASIC_USER) {
+                val pendingIntent = Intent(this, PendingApprovalActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
+                startActivity(pendingIntent)
+                finish()
+                return
+            }
+
             binding.cardActiveSession.visibility = View.VISIBLE
             binding.layoutAuthForms.visibility = View.GONE
             binding.tvSessionName.text = session.displayName
             binding.tvSessionEmail.text = session.email
             binding.tvSessionAvatar.text = session.displayName.firstOrNull()?.uppercase() ?: "U"
             binding.tvSessionRoleBadge.text = when (session.role) {
+                AppMode.OWNER -> "👑 App Owner"
                 AppMode.SHOP_OWNER -> "👑 Shop Owner"
                 AppMode.SELLER_STAFF -> "💼 Counter Seller"
                 AppMode.REPAIR_TECH -> "🔧 Repair Tech"
-                else -> "User"
+                AppMode.BASIC_USER -> "Pending Approval"
             }
 
             if (isLockedMode) {
-                // SECURITY ENFORCED: No bypass, require re-authentication!
+                // SECURITY ENFORCED: Require re-authentication for the active session
                 binding.tvSessionLockNotice.visibility = View.VISIBLE
                 binding.btnSessionEnter.visibility = View.GONE
                 binding.layoutSessionPassword.visibility = View.VISIBLE
@@ -171,52 +230,60 @@ class LockScreenActivity : AppCompatActivity() {
                     binding.btnSessionUnlockBiometric.setOnClickListener {
                         launchBiometricPromptForSession(session)
                     }
-                    launchBiometricPromptForSession(session)
+                    if (!hasPromptedBiometricForSession) {
+                        hasPromptedBiometricForSession = true
+                        launchBiometricPromptForSession(session)
+                    }
                 } else {
                     binding.btnSessionUnlockBiometric.visibility = View.GONE
                 }
 
-                val (isLocked, lockSec) = com.shopkeeper.mobileshop.security.AppUnlockRateLimiter.checkLockout(this)
-                if (isLocked) {
-                    binding.btnSessionUnlockPassword.isEnabled = false
-                    binding.tvSessionError.text = "App unlock temporarily locked for $lockSec seconds."
-                    binding.tvSessionError.visibility = View.VISIBLE
-                } else {
-                    binding.btnSessionUnlockPassword.isEnabled = true
-                }
+                updateSessionUnlockLockoutUi()
 
                 binding.btnSessionUnlockPassword.setOnClickListener {
-                    val (lockedNow, secondsLeft) = com.shopkeeper.mobileshop.security.AppUnlockRateLimiter.checkLockout(this)
+                    val (lockedNow, secondsLeft) = AppUnlockRateLimiter.checkLockout(this)
                     if (lockedNow) {
+                        binding.btnSessionUnlockPassword.isEnabled = false
                         binding.tvSessionError.text = "App unlock temporarily locked for $secondsLeft seconds."
                         binding.tvSessionError.visibility = View.VISIBLE
                         return@setOnClickListener
                     }
 
-                    val enteredPass = binding.etSessionPassword.text?.toString()?.trim().orEmpty()
+                    val enteredPass = binding.etSessionPassword.text?.toString().orEmpty()
                     if (enteredPass.isEmpty()) {
                         binding.tvSessionError.text = "Please enter your password or PIN"
                         binding.tvSessionError.visibility = View.VISIBLE
                         return@setOnClickListener
                     }
-                    val valid = com.shopkeeper.mobileshop.utils.PasswordManager.verifyForMode(this, session.role, enteredPass) ||
-                                (session.passwordHash.isNotEmpty() && com.shopkeeper.mobileshop.security.SecureStorage.verifyPassword(this, enteredPass, session.passwordHash))
+                    val hasRoleKey = PasswordManager.isConfiguredForMode(this, session.role)
+                    val hasSessionHash = session.passwordHash.isNotEmpty()
+                    if (!hasRoleKey && !hasSessionHash) {
+                        binding.tvSessionError.text = "No local unlock key configured. Use biometrics or sign out and sign in again."
+                        binding.tvSessionError.visibility = View.VISIBLE
+                        return@setOnClickListener
+                    }
+
+                    val valid = (hasRoleKey && PasswordManager.verifyForMode(this, session.role, enteredPass)) ||
+                        (hasSessionHash && SecureStorage.verifyPassword(this, enteredPass, session.passwordHash))
                     if (valid) {
-                        com.shopkeeper.mobileshop.security.AppUnlockRateLimiter.reset(this)
+                        AppUnlockRateLimiter.reset(this)
+                        binding.tvSessionError.visibility = View.GONE
+                        binding.etSessionPassword.text?.clear()
                         onUnlocked(session.role)
                     } else {
-                        com.shopkeeper.mobileshop.security.AppUnlockRateLimiter.recordFailure(this)
-                        val remaining = com.shopkeeper.mobileshop.security.AppUnlockRateLimiter.getRemainingAttempts(this)
-                        binding.tvSessionError.text = if (remaining > 0) {
-                            "Incorrect password or PIN. $remaining attempt(s) remaining."
+                        AppUnlockRateLimiter.recordFailure(this)
+                        val remaining = AppUnlockRateLimiter.getRemainingAttempts(this)
+                        if (remaining > 0) {
+                            binding.tvSessionError.text = "Incorrect password or PIN. $remaining attempt(s) remaining."
                         } else {
-                            "Too many failed attempts. Unlock temporarily locked for 5 minutes."
+                            binding.btnSessionUnlockPassword.isEnabled = false
+                            binding.tvSessionError.text = "Too many failed attempts. Unlock temporarily locked for 5 minutes."
                         }
                         binding.tvSessionError.visibility = View.VISIBLE
                     }
                 }
             } else {
-                // NORMAL LAUNCH: Welcome back, continue to dashboard
+                // Normal launch (app lock disabled): continue with verified active session
                 binding.tvSessionLockNotice.visibility = View.GONE
                 binding.layoutSessionPassword.visibility = View.GONE
                 binding.btnSessionUnlockBiometric.visibility = View.GONE
@@ -228,13 +295,33 @@ class LockScreenActivity : AppCompatActivity() {
             }
 
             binding.btnSessionSignOut.setOnClickListener {
+                hasPromptedBiometricForSession = false
+                phoneVerificationId = null
+                binding.etSessionPassword.text?.clear()
+                binding.tvSessionError.visibility = View.GONE
                 UserAuthManager.signOut(this)
+                AppPreferences.clearMode(this)
                 binding.cardActiveSession.visibility = View.GONE
                 binding.layoutAuthForms.visibility = View.VISIBLE
+                setupBiometric()
+                checkRateLimitStatus()
             }
         } else {
+            hasPromptedBiometricForSession = false
             binding.cardActiveSession.visibility = View.GONE
             binding.layoutAuthForms.visibility = View.VISIBLE
+            setupBiometric()
+        }
+    }
+
+    private fun updateSessionUnlockLockoutUi() {
+        val (isLocked, lockSec) = AppUnlockRateLimiter.checkLockout(this)
+        if (isLocked) {
+            binding.btnSessionUnlockPassword.isEnabled = false
+            binding.tvSessionError.text = "App unlock temporarily locked for $lockSec seconds."
+            binding.tvSessionError.visibility = View.VISIBLE
+        } else {
+            binding.btnSessionUnlockPassword.isEnabled = true
         }
     }
 
@@ -246,13 +333,16 @@ class LockScreenActivity : AppCompatActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
+                    AppUnlockRateLimiter.reset(this@LockScreenActivity)
                     Toast.makeText(this@LockScreenActivity, "Biometric verified!", Toast.LENGTH_SHORT).show()
                     onUnlocked(session.role)
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     super.onAuthenticationError(errorCode, errString)
-                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED && errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                    ) {
                         binding.tvSessionError.text = errString.toString()
                         binding.tvSessionError.visibility = View.VISIBLE
                     }
@@ -336,19 +426,20 @@ class LockScreenActivity : AppCompatActivity() {
                 binding.tvRoleHint.text = "🔧 Repair Technician: Intake jobs, diagnosis & parts tracking"
                 binding.btnLoginSubmit.text = "Sign In as Repair Tech"
                 binding.btnRegisterSubmit.text = "Register as Repair Tech"
-                binding.layoutShopOwnerFields.visibility = View.VISIBLE
-                binding.layoutSellerFields.visibility = View.GONE
+                binding.layoutShopOwnerFields.visibility = View.GONE
+                binding.layoutSellerFields.visibility = View.VISIBLE
             }
             AppMode.BASIC_USER -> {
                 binding.tvRoleHint.text = "Basic User"
                 binding.btnLoginSubmit.text = "Sign In"
+                binding.btnRegisterSubmit.text = "Create Account"
                 binding.layoutShopOwnerFields.visibility = View.GONE
                 binding.layoutSellerFields.visibility = View.GONE
             }
-            else -> {}
         }
         binding.tvAuthError.visibility = View.GONE
     }
+
     private fun setupGoogleAuth() {
         binding.btnGoogleSignIn.setOnClickListener {
             launchGoogleSignIn()
@@ -366,9 +457,7 @@ class LockScreenActivity : AppCompatActivity() {
         }
     }
 
-
     private fun setupEmailAuth() {
-        // Sign In Submit
         binding.btnLoginSubmit.setOnClickListener {
             handleSignIn()
         }
@@ -378,7 +467,6 @@ class LockScreenActivity : AppCompatActivity() {
             true
         }
 
-        // Sign Up Submit
         binding.btnRegisterSubmit.setOnClickListener {
             handleSignUp()
         }
@@ -388,7 +476,6 @@ class LockScreenActivity : AppCompatActivity() {
             true
         }
 
-        // Forgot Password
         binding.btnForgotPassword.setOnClickListener {
             showForgotPasswordDialog()
         }
@@ -396,8 +483,8 @@ class LockScreenActivity : AppCompatActivity() {
 
     private fun setupOtpAuth() {
         binding.btnSendOtp.setOnClickListener {
-            val rawPhone = binding.etPhoneNumber.text?.toString()?.trim().orEmpty()
-            if (!com.shopkeeper.mobileshop.security.SecuritySanitizer.isValidPhone(rawPhone)) {
+            val rawPhone = binding.etPhoneNumber.text?.toString()?.trim()?.replace(" ", "")?.replace("-", "").orEmpty()
+            if (!SecuritySanitizer.isValidPhone(rawPhone)) {
                 showError("Please enter a valid phone number with country code (e.g. +14155552671 or +923001234567).")
                 return@setOnClickListener
             }
@@ -407,11 +494,12 @@ class LockScreenActivity : AppCompatActivity() {
             binding.btnSendOtp.text = "Sending OTP..."
             binding.tvAuthError.visibility = View.GONE
 
-            com.shopkeeper.mobileshop.security.PhoneAuthHelper.sendOtp(
+            PhoneAuthHelper.sendOtp(
                 activity = this,
                 phoneNumber = rawPhone,
-                callback = object : com.shopkeeper.mobileshop.security.PhoneAuthHelper.OtpCallback {
+                callback = object : PhoneAuthHelper.OtpCallback {
                     override fun onOtpSent(verificationId: String) {
+                        if (isFinishing || isDestroyed) return
                         setLoading(false)
                         phoneVerificationId = verificationId
                         binding.btnSendOtp.isEnabled = true
@@ -421,14 +509,13 @@ class LockScreenActivity : AppCompatActivity() {
                         Toast.makeText(this@LockScreenActivity, "SMS verification code sent!", Toast.LENGTH_SHORT).show()
                     }
 
-                    override fun onAutoVerified(user: com.google.firebase.auth.FirebaseUser) {
-                        setLoading(false)
-                        val session = UserAuthManager.signInWithPhoneUser(this@LockScreenActivity, user, currentRole)
-                        Toast.makeText(this@LockScreenActivity, "Auto-verified: Welcome ${session.displayName}!", Toast.LENGTH_SHORT).show()
-                        onUnlocked(currentRole)
+                    override fun onAutoVerified(user: FirebaseUser) {
+                        if (isFinishing || isDestroyed) return
+                        completePhoneSignIn(user)
                     }
 
                     override fun onError(message: String) {
+                        if (isFinishing || isDestroyed) return
                         setLoading(false)
                         binding.btnSendOtp.isEnabled = true
                         binding.btnSendOtp.text = "Send 6-Digit SMS Code"
@@ -455,17 +542,18 @@ class LockScreenActivity : AppCompatActivity() {
             binding.btnVerifyOtp.isEnabled = false
             binding.btnVerifyOtp.text = "Verifying..."
 
-            com.shopkeeper.mobileshop.security.PhoneAuthHelper.verifyOtp(
+            PhoneAuthHelper.verifyOtp(
                 activity = this,
                 verificationId = vId,
                 code = code,
                 onSuccess = { fbUser ->
-                    setLoading(false)
-                    val user = UserAuthManager.signInWithPhoneUser(this, fbUser, currentRole)
-                    Toast.makeText(this, "Phone verified successfully! Welcome, ${user.displayName}", Toast.LENGTH_SHORT).show()
-                    onUnlocked(currentRole)
+                    if (isFinishing || isDestroyed) return@verifyOtp
+                    binding.btnVerifyOtp.isEnabled = true
+                    binding.btnVerifyOtp.text = "Verify & Sign In"
+                    completePhoneSignIn(fbUser)
                 },
                 onError = { err ->
+                    if (isFinishing || isDestroyed) return@verifyOtp
                     setLoading(false)
                     binding.btnVerifyOtp.isEnabled = true
                     binding.btnVerifyOtp.text = "Verify Code & Sign In"
@@ -475,15 +563,44 @@ class LockScreenActivity : AppCompatActivity() {
         }
     }
 
+    private fun completePhoneSignIn(fbUser: FirebaseUser) {
+        setLoading(true, "Verifying phone account & role...")
+        UserAuthManager.verifyAndSignInPhoneUser(
+            context = this,
+            fbUser = fbUser,
+            selectedRole = currentRole,
+            shopName = binding.etShopName.text?.toString()?.trim().orEmpty(),
+            shopNumber = binding.etShopNumber.text?.toString()?.trim().orEmpty(),
+            shopAddress = binding.etShopAddress.text?.toString()?.trim().orEmpty(),
+            shopCode = binding.etShopCode.text?.toString()?.trim().orEmpty()
+        ) { success, message, user ->
+            if (isFinishing || isDestroyed) return@verifyAndSignInPhoneUser
+            setLoading(false)
+            if (success && user != null) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                onUnlocked(user.role)
+            } else {
+                showError(message)
+            }
+        }
+    }
+
     private fun handleSignIn() {
+        val (isLocked, secondsRemaining) = LoginRateLimiter.checkLockout(this)
+        if (isLocked) {
+            binding.btnLoginSubmit.isEnabled = false
+            showError("Login locked: $secondsRemaining seconds remaining due to repeated failed attempts.")
+            return
+        }
+
         val emailOrId = binding.etLoginEmail.text?.toString()?.trim().orEmpty()
-        val pass = binding.etLoginPassword.text?.toString()?.trim().orEmpty()
+        val pass = binding.etLoginPassword.text?.toString().orEmpty()
 
         if (emailOrId.isEmpty()) {
             showError("Please enter your registered email address.")
             return
         }
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(emailOrId).matches()) {
+        if (!SecuritySanitizer.isValidEmail(emailOrId)) {
             showError("Please enter a valid email address (e.g. name@example.com).")
             return
         }
@@ -492,21 +609,25 @@ class LockScreenActivity : AppCompatActivity() {
             return
         }
 
-        setLoading(true, "Signing in as ${currentRole.name.replace('_', ' ')}...")
+        setLoading(true, "Signing in...")
         UserAuthManager.signIn(
             context = this,
             emailOrIdentifier = emailOrId,
             password = pass,
             selectedRole = currentRole
         ) { success, message, user ->
+            if (isFinishing || isDestroyed) return@signIn
             setLoading(false)
             if (success && user != null) {
+                persistRememberedEmail(user.email)
                 binding.tvAuthError.visibility = View.GONE
                 binding.btnResendVerification.visibility = View.GONE
+                binding.etLoginPassword.text?.clear()
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                 onUnlocked(user.role)
             } else {
                 showError(message)
+                checkRateLimitStatus()
             }
         }
     }
@@ -514,9 +635,9 @@ class LockScreenActivity : AppCompatActivity() {
     private fun handleSignUp() {
         val name = binding.etRegisterName.text?.toString()?.trim().orEmpty()
         val email = binding.etRegisterEmail.text?.toString()?.trim().orEmpty()
-        val pass = binding.etRegisterPassword.text?.toString()?.trim().orEmpty()
-        val confirm = binding.etRegisterConfirm.text?.toString()?.trim().orEmpty()
-        
+        val pass = binding.etRegisterPassword.text?.toString().orEmpty()
+        val confirm = binding.etRegisterConfirm.text?.toString().orEmpty()
+
         val shopName = binding.etShopName.text?.toString()?.trim().orEmpty()
         val shopNumber = binding.etShopNumber.text?.toString()?.trim().orEmpty()
         val shopAddress = binding.etShopAddress.text?.toString()?.trim().orEmpty()
@@ -526,29 +647,30 @@ class LockScreenActivity : AppCompatActivity() {
             showError("Please enter your full name.")
             return
         }
-        if (email.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+        if (!SecuritySanitizer.isValidEmail(email)) {
             showError("Please enter a valid email address.")
             return
         }
-        if (pass.length < 6) {
-            showError("Password must be at least 6 characters.")
+        val (passValid, passErr) = SecuritySanitizer.validatePasswordStrength(pass)
+        if (!passValid) {
+            showError(passErr)
             return
         }
         if (pass != confirm) {
             showError("Passwords do not match.")
             return
         }
-        
-        if ((currentRole == AppMode.SHOP_OWNER || currentRole == AppMode.REPAIR_TECH) && shopName.isEmpty()) {
+
+        if (currentRole == AppMode.SHOP_OWNER && shopName.isEmpty()) {
             showError("Please enter your Shop Name.")
             return
         }
-        if (currentRole == AppMode.SELLER_STAFF && shopCode.isEmpty()) {
+        if ((currentRole == AppMode.SELLER_STAFF || currentRole == AppMode.REPAIR_TECH) && shopCode.isEmpty()) {
             showError("Please enter the Shop Owner Link Code.")
             return
         }
 
-        setLoading(true, "Creating account & generating verification...")
+        setLoading(true, "Creating account & sending verification...")
         UserAuthManager.signUp(
             context = this,
             name = name,
@@ -560,17 +682,20 @@ class LockScreenActivity : AppCompatActivity() {
             shopAddress = shopAddress,
             shopCode = shopCode
         ) { success, message, user ->
+            if (isFinishing || isDestroyed) return@signUp
             setLoading(false)
             if (success && user != null) {
                 binding.tvAuthError.visibility = View.GONE
                 binding.btnResendVerification.visibility = View.GONE
+                binding.etRegisterPassword.text?.clear()
+                binding.etRegisterConfirm.text?.clear()
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Account Created")
                     .setMessage(message)
-                    .setPositiveButton("Sign In Now") { _, _ ->
+                    .setPositiveButton("Go to Login") { _, _ ->
                         binding.toggleAuthMode.check(R.id.btnTabSignIn)
                         binding.etLoginEmail.setText(email)
-                        binding.etLoginPassword.setText(pass)
+                        binding.etLoginPassword.text?.clear()
                     }
                     .show()
             } else {
@@ -593,14 +718,15 @@ class LockScreenActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("Send Reset Link") { _, _ ->
                 val email = input.text.toString().trim()
-                if (email.isNotEmpty()) {
+                if (SecuritySanitizer.isValidEmail(email)) {
                     setLoading(true, "Sending password reset email...")
-                    UserAuthManager.sendPasswordReset(this, email) { ok, msg ->
+                    UserAuthManager.sendPasswordReset(this, email) { _, msg ->
+                        if (isFinishing || isDestroyed) return@sendPasswordReset
                         setLoading(false)
                         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     }
                 } else {
-                    Toast.makeText(this, "Please enter an email address.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Please enter a valid email address.", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -618,7 +744,8 @@ class LockScreenActivity : AppCompatActivity() {
             binding.cardGoogleButton.isEnabled = false
         } else {
             binding.layoutAuthLoading.visibility = View.GONE
-            binding.btnLoginSubmit.isEnabled = true
+            val (isLocked, _) = LoginRateLimiter.checkLockout(this)
+            binding.btnLoginSubmit.isEnabled = !isLocked
             binding.btnRegisterSubmit.isEnabled = true
             binding.cardGoogleButton.isEnabled = true
         }
@@ -636,19 +763,20 @@ class LockScreenActivity : AppCompatActivity() {
         }
 
         // Email verification resend trigger
-        if (message.contains("verify your email", ignoreCase = true) || message.contains("verification", ignoreCase = true)) {
+        if (message.contains("verify your email", ignoreCase = true) || message.contains("Resend Verification", ignoreCase = true)) {
             binding.btnResendVerification.visibility = View.VISIBLE
             binding.btnResendVerification.setOnClickListener {
                 val email = binding.etLoginEmail.text?.toString()?.trim().orEmpty()
-                val pass = binding.etLoginPassword.text?.toString()?.trim().orEmpty()
+                val pass = binding.etLoginPassword.text?.toString().orEmpty()
                 if (email.isEmpty() || pass.isEmpty()) {
                     Toast.makeText(this, "Please fill in your email and password above to resend verification link.", Toast.LENGTH_LONG).show()
                 } else {
                     setLoading(true, "Resending verification email...")
                     UserAuthManager.resendVerificationEmail(email, pass) { ok, resMsg ->
+                        if (isFinishing || isDestroyed) return@resendVerificationEmail
                         setLoading(false)
                         MaterialAlertDialogBuilder(this)
-                            .setTitle(if (ok) "Verification Link Sent" else "Request Failed")
+                            .setTitle(if (ok) "Verification Link" else "Request Failed")
                             .setMessage(resMsg)
                             .setPositiveButton("OK", null)
                             .show()
@@ -660,54 +788,32 @@ class LockScreenActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Security fix: Biometric unlock on the login form is strictly disabled when no
+     * authenticated session exists so users cannot bypass login into an arbitrary role.
+     */
     private fun setupBiometric() {
+        val activeSession = UserAuthManager.getCurrentUser(this)
         val biometricManager = BiometricManager.from(this)
         val canAuth = biometricManager.canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.BIOMETRIC_WEAK
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
         )
 
-        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+        if (activeSession == null || activeSession.role == AppMode.BASIC_USER || canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
             binding.btnFingerprint.visibility = View.GONE
             return
         }
 
         binding.btnFingerprint.visibility = View.VISIBLE
         binding.btnFingerprint.setOnClickListener {
-            val executor = ContextCompat.getMainExecutor(this)
-            val prompt = BiometricPrompt(
-                this,
-                executor,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        super.onAuthenticationSucceeded(result)
-                        onUnlocked(currentRole)
-                    }
-
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        super.onAuthenticationError(errorCode, errString)
-                        if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
-                            errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                        ) {
-                            Toast.makeText(this@LockScreenActivity, errString, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            )
-
-            val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Shopkeeper")
-                .setSubtitle("Authenticate using your device biometric")
-                .setNegativeButtonText("Cancel")
-                .build()
-
-            prompt.authenticate(promptInfo)
+            launchBiometricPromptForSession(activeSession)
         }
     }
 
     private fun onUnlocked(mode: AppMode) {
-        com.shopkeeper.mobileshop.security.AppLockManager.setUnlocked(true)
         if (mode == AppMode.BASIC_USER) {
+            AppLockManager.lockNow()
             val intent = Intent(this, PendingApprovalActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
@@ -715,6 +821,7 @@ class LockScreenActivity : AppCompatActivity() {
             finish()
             return
         }
+        AppLockManager.setUnlocked(true)
         AppPreferences.setActiveMode(this, mode)
         val intent = Intent(this, MainActivity::class.java).apply {
             putExtra("EXTRA_ROLE", mode.name)
@@ -722,11 +829,5 @@ class LockScreenActivity : AppCompatActivity() {
         }
         startActivity(intent)
         finish()
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        // Prevent bypassing lock screen via back press
-        finishAffinity()
     }
 }

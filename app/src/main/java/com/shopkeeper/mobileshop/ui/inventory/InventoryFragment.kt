@@ -197,6 +197,10 @@ class InventoryFragment : Fragment() {
                 Toast.makeText(requireContext(), "Name & Brand are required", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            if (buyPrice < 0.0 || sellPrice < 0.0 || qty < 0 || warranty < 0) {
+                Toast.makeText(requireContext(), "Prices, quantity, and warranty cannot be negative", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
 
             val catName = dialogBinding.actvCategory.text.toString().replace(' ', '_')
             val category = runCatching { ProductCategory.valueOf(catName) }.getOrDefault(ProductCategory.OTHER)

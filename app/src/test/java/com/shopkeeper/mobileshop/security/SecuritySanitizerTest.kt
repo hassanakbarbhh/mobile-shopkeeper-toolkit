@@ -17,6 +17,12 @@ class SecuritySanitizerTest {
     }
 
     @Test
+    fun testStripControlCharsPreservesEmailsAndNames() {
+        assertEquals("o'brien@shop.com", SecuritySanitizer.stripControlChars("  o'brien@shop.com\u0000  "))
+        assertEquals("A & B Mobiles", SecuritySanitizer.stripControlChars("A & B Mobiles\u0007"))
+    }
+
+    @Test
     fun testValidEmail() {
         assertTrue(SecuritySanitizer.isValidEmail("owner@mobileshop.com"))
         assertTrue(SecuritySanitizer.isValidEmail("staff.repair@shop.pk"))

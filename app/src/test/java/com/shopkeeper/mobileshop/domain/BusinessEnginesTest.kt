@@ -11,7 +11,7 @@ class BusinessEnginesTest {
     fun testNetProfitEngine() {
         val engine = NetProfitEngine()
         val profit = engine.calculateNetProfit(1000.0, 800.0, 50.0, 10.0)
-        assertEquals(160.0, profit, 0.001)
+        assertEquals(150.0, profit, 0.001)
     }
 
     @Test

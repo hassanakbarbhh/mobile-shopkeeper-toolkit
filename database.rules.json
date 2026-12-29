@@ -3,14 +3,14 @@
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
-        ".write": "auth != null && auth.uid == $uid",
-        ".validate": "newData.hasChildren(['email', 'role', 'updatedAt'])"
+        ".write": "auth != null && auth.uid == $uid && ((!data.exists() && ((newData.child('role').val() == 'SHOP_OWNER' && newData.child('approved').val() == true) || ((newData.child('role').val() == 'SELLER_STAFF' || newData.child('role').val() == 'REPAIR_TECH' || newData.child('role').val() == 'BASIC_USER') && newData.child('approved').val() == false))) || (data.exists() && newData.child('role').val() == data.child('role').val() && newData.child('approved').val() == data.child('approved').val()))",
+        ".validate": "newData.hasChildren(['email', 'role', 'updatedAt']) && newData.child('email').isString() && newData.child('role').isString() && newData.child('updatedAt').isNumber()"
       }
     },
     "shops": {
       "$shopId": {
         ".read": "auth != null && (data.child('ownerUid').val() == auth.uid || data.child('members').child(auth.uid).exists())",
-        ".write": "auth != null && data.child('ownerUid').val() == auth.uid",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() == auth.uid) || (data.exists() && data.child('ownerUid').val() == auth.uid && newData.child('ownerUid').val() == data.child('ownerUid').val()))",
         "sales": {
           ".read": "auth != null && (root.child('shops').child($shopId).child('ownerUid').val() == auth.uid || root.child('shops').child($shopId).child('members').child(auth.uid).exists())",
           ".write": "auth != null && (root.child('shops').child($shopId).child('ownerUid').val() == auth.uid || root.child('shops').child($shopId).child('members').child(auth.uid).exists())",

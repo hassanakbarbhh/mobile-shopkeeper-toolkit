@@ -5,7 +5,7 @@ import com.shopkeeper.mobileshop.data.db.entity.RepairStatus
 class NetProfitEngine {
     fun calculateNetProfit(sellingPrice: Double, purchasePrice: Double,
                           discount: Double, tax: Double): Double =
-        (sellingPrice - discount + tax) - purchasePrice
+        (sellingPrice - discount) - purchasePrice
 }
 
 class ImeiUniquenessGuard {

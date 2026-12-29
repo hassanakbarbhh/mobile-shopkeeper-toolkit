@@ -84,10 +84,13 @@ class CustomersFragment : Fragment() {
             )
         }
 
+        var searchJob: kotlinx.coroutines.Job? = null
         binding.etCustomerSearch.doAfterTextChanged { text ->
             val q = text?.toString().orEmpty()
-            viewLifecycleOwner.lifecycleScope.launch {
-                repository.searchCustomers(q).collectLatest { list ->
+            searchJob?.cancel()
+            searchJob = viewLifecycleOwner.lifecycleScope.launch {
+                val flow = if (q.isBlank()) repository.allCustomers else repository.searchCustomers(q)
+                flow.collectLatest { list ->
                     currentCustomers = list
                     adapter.submitList(list)
                     binding.layoutEmptyCustomers.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
@@ -96,7 +99,7 @@ class CustomersFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        searchJob = viewLifecycleOwner.lifecycleScope.launch {
             repository.allCustomers.collectLatest { list ->
                 currentCustomers = list
                 adapter.submitList(list)

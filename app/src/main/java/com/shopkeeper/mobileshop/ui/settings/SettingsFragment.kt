@@ -227,8 +227,10 @@ class SettingsFragment : Fragment() {
         }
 
         binding.btnLockAppNow.setOnClickListener {
+            com.shopkeeper.mobileshop.security.AppLockManager.lockNow()
             val intent = Intent(requireContext(), LockScreenActivity::class.java).apply {
                 putExtra(LockScreenActivity.EXTRA_LOCKED_MODE, true)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
             startActivity(intent)
             requireActivity().finish()
@@ -237,43 +239,57 @@ class SettingsFragment : Fragment() {
         binding.btnChangePassword.setOnClickListener { showChangePasswordDialog() }
 
         binding.btnSwitchRole.setOnClickListener {
-            AppPreferences.clearMode(requireContext())
             startActivity(Intent(requireContext(), RoleSelectActivity::class.java))
-            requireActivity().finish()
         }
 
         
         binding.btnCashClosing.setOnClickListener {
+            val ctx = context ?: return@setOnClickListener
+            val signedBy = com.shopkeeper.mobileshop.utils.UserAuthManager.getCurrentUser(ctx)?.displayName
+                ?.takeIf { it.isNotBlank() } ?: "Shopkeeper"
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                val db = AppDatabase.getDatabase(requireContext())
-                val todayStart = System.currentTimeMillis() - (System.currentTimeMillis() % (24 * 60 * 60 * 1000))
-                val todaySales = db.saleDao().getAllSalesList().filter { it.saleDate >= todayStart }.sumOf { it.finalAmount }
-                
+                val db = AppDatabase.getDatabase(ctx)
+                val todayStart = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val todaySales = db.saleDao().getAllSalesList().filter {
+                    it.saleDate >= todayStart &&
+                        it.paymentMethod == PaymentMethod.CASH &&
+                        it.paymentStatus == com.shopkeeper.mobileshop.data.db.entity.PaymentStatus.PAID &&
+                        !it.isDeleted
+                }.sumOf { it.finalAmount }
+
                 withContext(Dispatchers.Main) {
+                    if (!isAdded) return@withContext
                     val dialogView = layoutInflater.inflate(R.layout.dialog_cash_closing, null)
                     val etOpening = dialogView.findViewById<android.widget.EditText>(R.id.etOpening)
                     val etCashIn = dialogView.findViewById<android.widget.EditText>(R.id.etCashIn)
                     val etCashOut = dialogView.findViewById<android.widget.EditText>(R.id.etCashOut)
                     val etCounted = dialogView.findViewById<android.widget.EditText>(R.id.etCounted)
                     val tvVariance = dialogView.findViewById<android.widget.TextView>(R.id.tvVariance)
-                    
+
                     etCashIn.setText(todaySales.toString())
-                    
-                    etCounted.doAfterTextChanged {
+
+                    val updateVariance = {
                         val opening = etOpening.text.toString().toDoubleOrNull() ?: 0.0
                         val inCash = etCashIn.text.toString().toDoubleOrNull() ?: 0.0
                         val outCash = etCashOut.text.toString().toDoubleOrNull() ?: 0.0
                         val counted = etCounted.text.toString().toDoubleOrNull() ?: 0.0
-                        
                         val variance = counted - (opening + inCash - outCash)
                         tvVariance.text = "Variance: " + variance.money()
-                        if (variance < 0) {
-                            tvVariance.setTextColor(android.graphics.Color.RED)
-                        } else {
-                            tvVariance.setTextColor(android.graphics.Color.GREEN)
-                        }
+                        tvVariance.setTextColor(
+                            if (variance < 0) Color.parseColor("#DC2626") else Color.parseColor("#059669")
+                        )
                     }
-                    
+                    etOpening.doAfterTextChanged { updateVariance() }
+                    etCashIn.doAfterTextChanged { updateVariance() }
+                    etCashOut.doAfterTextChanged { updateVariance() }
+                    etCounted.doAfterTextChanged { updateVariance() }
+                    updateVariance()
+
                     MaterialAlertDialogBuilder(requireContext())
                         .setTitle("Daily Cash Closing")
                         .setView(dialogView)
@@ -283,7 +299,7 @@ class SettingsFragment : Fragment() {
                             val outCash = etCashOut.text.toString().toDoubleOrNull() ?: 0.0
                             val counted = etCounted.text.toString().toDoubleOrNull() ?: 0.0
                             val variance = counted - (opening + inCash - outCash)
-                            
+
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                                 db.cashClosingDao().insert(
                                     com.shopkeeper.mobileshop.data.db.entity.CashClosing(
@@ -293,11 +309,13 @@ class SettingsFragment : Fragment() {
                                         cashOut = outCash,
                                         countedCash = counted,
                                         variance = variance,
-                                        signedBy = "Current User"
+                                        signedBy = signedBy
                                     )
                                 )
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(requireContext(), "Signed off cash closing.", Toast.LENGTH_SHORT).show()
+                                    if (isAdded) {
+                                        Toast.makeText(requireContext(), "Signed off cash closing.", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
                         }
@@ -441,7 +459,7 @@ class SettingsFragment : Fragment() {
 
         dBinding.btnResetKeys.setOnClickListener {
             PasswordManager.resetToDefaults(requireContext())
-            Toast.makeText(requireContext(), "All keys have been reset to factory defaults securely.", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), "All local role access keys have been cleared.", Toast.LENGTH_LONG).show()
             dialog?.dismiss()
         }
 
@@ -450,11 +468,15 @@ class SettingsFragment : Fragment() {
             .setView(dBinding.root)
             .setPositiveButton("Save Key") { _, _ ->
                 val newKey = dBinding.etNewRoleKey.text?.toString().orEmpty().trim()
-                if (newKey.length < 3) {
-                    Toast.makeText(requireContext(), "Key must be at least 3 characters", Toast.LENGTH_SHORT).show()
+                if (newKey.length < 4) {
+                    Toast.makeText(requireContext(), "Key must be at least 4 characters", Toast.LENGTH_SHORT).show()
                 } else {
-                    PasswordManager.changeKeyForMode(requireContext(), targetRole, newKey)
-                    Toast.makeText(requireContext(), "Access key for ${targetRole.displayName} updated!", Toast.LENGTH_SHORT).show()
+                    val saved = PasswordManager.changeKeyForMode(requireContext(), targetRole, newKey)
+                    if (saved) {
+                        Toast.makeText(requireContext(), "Access key for ${targetRole.displayName} updated!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(requireContext(), "Could not update key for ${targetRole.displayName}.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -558,50 +580,105 @@ class SettingsFragment : Fragment() {
     }
 
     private fun performAccountDeletion() {
-        val user = FirebaseAuth.getInstance().currentUser
+        val ctx = context ?: return
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         if (user == null) {
-            Toast.makeText(requireContext(), "You are not logged in to cloud.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "You are not logged in to cloud.", Toast.LENGTH_SHORT).show()
             return
         }
-        val uid = user.uid
-        val db = FirebaseFirestore.getInstance()
-        
-        Toast.makeText(requireContext(), "Deleting cloud data...", Toast.LENGTH_LONG).show()
-        
-        // Delete users document
-        db.collection("users").document(uid).delete()
-        
-        // Delete shops
-        db.collection("shops").whereEqualTo("ownerUid", uid).get().addOnSuccessListener { snaps ->
-            val batch = db.batch()
-            for (doc in snaps) {
-                batch.delete(doc.reference)
+
+        val hasPasswordProvider = user.providerData.any { it.providerId == "password" }
+        if (hasPasswordProvider && !user.email.isNullOrBlank()) {
+            val input = EditText(ctx).apply {
+                hint = "Confirm your password"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setPadding(40, 30, 40, 30)
             }
-            batch.commit().addOnCompleteListener {
-                // Now delete user
-                user.delete().addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        Toast.makeText(requireContext(), "Account & Data Deleted.", Toast.LENGTH_LONG).show()
-                        val intent = Intent(requireContext(), com.shopkeeper.mobileshop.ui.auth.LockScreenActivity::class.java)
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        startActivity(intent)
-                    } else {
-                        val e = task.exception
-                        if (e is FirebaseAuthRecentLoginRequiredException) {
-                            Toast.makeText(requireContext(), "Please re-login first to delete account.", Toast.LENGTH_LONG).show()
-                            FirebaseAuth.getInstance().signOut()
-                            val intent = Intent(requireContext(), com.shopkeeper.mobileshop.ui.auth.LockScreenActivity::class.java)
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle("Re-authenticate to Delete")
+                .setMessage("Enter your password to confirm deleting ${user.email} and its cloud data:")
+                .setView(input)
+                .setPositiveButton("Confirm Delete") { _, _ ->
+                    val password = input.text?.toString().orEmpty()
+                    if (password.isEmpty()) {
+                        Toast.makeText(ctx, "Password is required to delete your account.", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    com.shopkeeper.mobileshop.utils.UserAuthManager.deleteAccount(ctx, password) { success, msg ->
+                        if (!isAdded) return@deleteAccount
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                        if (success) {
+                            val intent = Intent(requireContext(), LockScreenActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            }
                             startActivity(intent)
-                        } else {
-                            Toast.makeText(requireContext(), "Failed to delete account.", Toast.LENGTH_SHORT).show()
-                            Log.e("DeleteAccount", "Error", e)
                         }
                     }
                 }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+
+        // For federated/OTP accounts, verify fresh token/recent sign-in before destructive Firestore deletes.
+        val uid = user.uid
+        val db = runCatching { FirebaseFirestore.getInstance() }.getOrNull() ?: run {
+            Toast.makeText(ctx, "Cloud database is unavailable.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        Toast.makeText(ctx, "Deleting account...", Toast.LENGTH_SHORT).show()
+        user.getIdToken(true).addOnSuccessListener { tokenResult ->
+            val authTimeSec = tokenResult.authTimestamp
+            val ageSec = (System.currentTimeMillis() / 1000L) - authTimeSec
+            if (ageSec > 300L) {
+                Toast.makeText(ctx, "For security, please sign out and sign in again before deleting your account.", Toast.LENGTH_LONG).show()
+                com.shopkeeper.mobileshop.utils.UserAuthManager.signOut(ctx)
+                val intent = Intent(ctx, LockScreenActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
+                startActivity(intent)
+                return@addOnSuccessListener
             }
-        }.addOnFailureListener {
-            Toast.makeText(requireContext(), "Failed to access cloud data.", Toast.LENGTH_SHORT).show()
+
+            db.collection("shops").whereEqualTo("ownerUid", uid).get()
+                .addOnSuccessListener { snaps ->
+                    val batch = db.batch()
+                    for (doc in snaps) {
+                        batch.delete(doc.reference)
+                    }
+                    batch.delete(db.collection("users").document(uid))
+                    batch.commit().addOnSuccessListener {
+                        user.delete().addOnCompleteListener { task ->
+                            if (!isAdded) return@addOnCompleteListener
+                            if (task.isSuccessful) {
+                                com.shopkeeper.mobileshop.utils.UserAuthManager.signOut(requireContext())
+                                Toast.makeText(requireContext(), "Account & Data Deleted.", Toast.LENGTH_LONG).show()
+                                val intent = Intent(requireContext(), LockScreenActivity::class.java).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                }
+                                startActivity(intent)
+                            } else if (task.exception is FirebaseAuthRecentLoginRequiredException) {
+                                Toast.makeText(requireContext(), "Please re-login first to delete account.", Toast.LENGTH_LONG).show()
+                                com.shopkeeper.mobileshop.utils.UserAuthManager.signOut(requireContext())
+                                val intent = Intent(requireContext(), LockScreenActivity::class.java).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                                }
+                                startActivity(intent)
+                            } else {
+                                Toast.makeText(requireContext(), "Failed to delete account.", Toast.LENGTH_SHORT).show()
+                                Log.e("DeleteAccount", "Error", task.exception)
+                            }
+                        }
+                    }.addOnFailureListener { e ->
+                        if (isAdded) Toast.makeText(requireContext(), "Failed to delete cloud data: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .addOnFailureListener { e ->
+                    if (isAdded) Toast.makeText(requireContext(), "Failed to access cloud data: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                }
+        }.addOnFailureListener { e ->
+            if (isAdded) Toast.makeText(requireContext(), "Session check failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
         }
     }
 

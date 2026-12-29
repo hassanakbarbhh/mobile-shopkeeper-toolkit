@@ -214,9 +214,11 @@ object ThermalReceiptManager {
         canvas.drawText("Software by Hassan Akbar (+923172377565)", centerX, y, paint)
         y += 18f * scale
 
-        // Crop bitmap to actual y
-        val finalHeight = (y + 16f * scale).toInt()
-        return Bitmap.createBitmap(bitmap, 0, 0, width, finalHeight.coerceAtLeast(100))
+        // Crop bitmap safely to actual y (never exceed allocated bitmap height)
+        val finalHeight = (y + 16f * scale).toInt().coerceIn(1, bitmap.height)
+        val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, finalHeight)
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
     }
 
     /**
@@ -400,8 +402,10 @@ object ThermalReceiptManager {
         canvas.drawText("Status: ${repair.status.name.replace('_', ' ')}", left, y, paint)
         y += 20f * scale
 
-        val finalHeight = (y + 16f * scale).toInt()
-        return Bitmap.createBitmap(bitmap, 0, 0, width, finalHeight.coerceAtLeast(100))
+        val finalHeight = (y + 16f * scale).toInt().coerceIn(1, bitmap.height)
+        val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, finalHeight)
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
     }
 
     /**
@@ -633,8 +637,10 @@ object ThermalReceiptManager {
             y += 14f * scale
         }
 
-        val finalHeight = (y + 16f * scale).toInt()
-        return Bitmap.createBitmap(bitmap, 0, 0, width, finalHeight.coerceAtLeast(100))
+        val finalHeight = (y + 16f * scale).toInt().coerceIn(1, bitmap.height)
+        val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, finalHeight)
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
     }
 
     /**

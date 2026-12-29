@@ -8,32 +8,40 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.navigation.NavController
+import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.setupWithNavController
 import com.shopkeeper.mobileshop.databinding.ActivityMainBinding
+import com.shopkeeper.mobileshop.security.AppLockManager
 import com.shopkeeper.mobileshop.ui.auth.LockScreenActivity
+import com.shopkeeper.mobileshop.ui.auth.PendingApprovalActivity
 import com.shopkeeper.mobileshop.utils.AppMode
 import com.shopkeeper.mobileshop.utils.AppPreferences
 import com.shopkeeper.mobileshop.utils.CurrencyManager
 import com.shopkeeper.mobileshop.utils.ShopProfile
+import com.shopkeeper.mobileshop.utils.UserAuthManager
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var navController: NavController
     private lateinit var appBarConfiguration: AppBarConfiguration
+    private var activeMode: AppMode = AppMode.BASIC_USER
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.shopkeeper.mobileshop.utils.ThemeManager.applyNightMode(this)
         com.shopkeeper.mobileshop.utils.ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
+
+        val resolvedMode = resolveAuthorizedModeOrRedirect() ?: return
+        activeMode = resolvedMode
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         CurrencyManager.init(this)
-
 
         setSupportActionBar(binding.toolbar)
 
@@ -56,14 +64,16 @@ class MainActivity : AppCompatActivity() {
             R.id.navigation_sellers,
             R.id.navigation_customers,
             R.id.navigation_online_catalog,
-            R.id.navigation_about
+            R.id.navigation_about,
+            R.id.navigation_sync_center,
+            R.id.navigation_cash_closing
         )
 
         appBarConfiguration = AppBarConfiguration(allDestinations, binding.drawerLayout)
         NavigationUI.setupActionBarWithNavController(this, navController, appBarConfiguration)
         binding.navView.setupWithNavController(navController)
 
-        // Setup Modern Material 3 Bottom Navigation
+        // Setup Modern Material 3 Bottom Navigation with role checks
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.navigation_more -> {
@@ -71,10 +81,14 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 else -> {
-                    if (navController.currentDestination?.id != item.itemId) {
-                        navController.navigate(item.itemId)
+                    if (!isDestinationAllowed(activeMode, item.itemId)) {
+                        false
+                    } else {
+                        if (navController.currentDestination?.id != item.itemId) {
+                            navController.navigate(item.itemId)
+                        }
+                        true
                     }
-                    true
                 }
             }
         }
@@ -88,19 +102,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val activeMode = AppPreferences.getActiveMode(this)
-        configureDrawerForRole(activeMode)
+        configureDrawerForRole(activeMode, isFreshLaunch = (savedInstanceState == null))
 
         binding.navView.setNavigationItemSelectedListener { menuItem ->
             if (menuItem.itemId == R.id.navigation_lock_app) {
-                com.shopkeeper.mobileshop.security.AppLockManager.lockNow()
-                binding.drawerLayout.closeDrawer(GravityCompat.START)
-                val intent = Intent(this, LockScreenActivity::class.java).apply {
-                    putExtra(LockScreenActivity.EXTRA_LOCKED_MODE, true)
-                }
-                startActivity(intent)
-                finish()
+                lockAndReturnToLockScreen()
                 true
+            } else if (!isDestinationAllowed(activeMode, menuItem.itemId)) {
+                binding.drawerLayout.closeDrawer(GravityCompat.START)
+                false
             } else {
                 val handled = NavigationUI.onNavDestinationSelected(menuItem, navController)
                 if (handled) {
@@ -121,7 +131,7 @@ class MainActivity : AppCompatActivity() {
                         AppMode.OWNER, AppMode.SHOP_OWNER -> currentDest == R.id.navigation_dashboard
                         AppMode.SELLER_STAFF -> currentDest == R.id.navigation_sales || currentDest == R.id.navigation_new_sale
                         AppMode.REPAIR_TECH -> currentDest == R.id.navigation_repairs
-                        else -> true
+                        AppMode.BASIC_USER -> true
                     }
                     if (!isStartDest && navController.navigateUp()) {
                         // Navigated up
@@ -140,78 +150,128 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun configureDrawerForRole(mode: AppMode) {
+    private fun resolveAuthorizedModeOrRedirect(): AppMode? {
+        val session = UserAuthManager.getCurrentUser(this)
+        if (session == null) {
+            redirectToLockScreen(locked = false)
+            return null
+        }
+        if (session.role == AppMode.BASIC_USER) {
+            val intent = Intent(this, PendingApprovalActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            startActivity(intent)
+            finish()
+            return null
+        }
+        if (AppPreferences.isLockEnabled(this) && !AppLockManager.isAppUnlocked()) {
+            redirectToLockScreen(locked = true)
+            return null
+        }
+
+        val preferred = AppPreferences.getActiveMode(this)
+        return when (session.role) {
+            AppMode.OWNER, AppMode.SHOP_OWNER -> {
+                if (preferred == AppMode.BASIC_USER) session.role else preferred
+            }
+            // Non-owners cannot elevate beyond their authenticated role
+            AppMode.SELLER_STAFF -> AppMode.SELLER_STAFF
+            AppMode.REPAIR_TECH -> AppMode.REPAIR_TECH
+            AppMode.BASIC_USER -> AppMode.BASIC_USER
+        }
+    }
+
+    private fun isDestinationAllowed(mode: AppMode, destinationId: Int): Boolean {
+        return when (mode) {
+            AppMode.OWNER, AppMode.SHOP_OWNER -> true
+            AppMode.SELLER_STAFF -> destinationId in setOf(
+                R.id.navigation_new_sale,
+                R.id.navigation_sales,
+                R.id.navigation_inventory,
+                R.id.navigation_online_catalog,
+                R.id.navigation_customers,
+                R.id.navigation_dues,
+                R.id.navigation_imei,
+                R.id.navigation_about,
+                R.id.navigation_lock_app
+            )
+            AppMode.REPAIR_TECH -> destinationId in setOf(
+                R.id.navigation_repairs,
+                R.id.navigation_inventory,
+                R.id.navigation_customers,
+                R.id.navigation_imei,
+                R.id.navigation_about,
+                R.id.navigation_lock_app
+            )
+            AppMode.BASIC_USER -> destinationId == R.id.navigation_lock_app
+        }
+    }
+
+    private fun lockAndReturnToLockScreen() {
+        AppLockManager.lockNow()
+        binding.drawerLayout.closeDrawer(GravityCompat.START)
+        redirectToLockScreen(locked = true)
+    }
+
+    private fun redirectToLockScreen(locked: Boolean) {
+        val intent = Intent(this, LockScreenActivity::class.java).apply {
+            if (locked) putExtra(LockScreenActivity.EXTRA_LOCKED_MODE, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        startActivity(intent)
+        finish()
+    }
+
+    private fun configureDrawerForRole(mode: AppMode, isFreshLaunch: Boolean) {
         val headerView = binding.navView.getHeaderView(0)
-        val tvHeaderRoleBadge = headerView?.findViewById<android.widget.TextView>(R.id.tvHeaderRoleBadge)
+        val tvHeaderRoleBadge = headerView?.findViewById<TextView>(R.id.tvHeaderRoleBadge)
+        val tvHeaderShopName = headerView?.findViewById<TextView>(R.id.tvHeaderShopName)
+        val tvHeaderSubtitle = headerView?.findViewById<TextView>(R.id.tvHeaderSubtitle)
+        val shopName = ShopProfile.name(this).takeIf { it.isNotBlank() } ?: getString(R.string.app_name)
+        tvHeaderShopName?.text = shopName
+        val currentUser = UserAuthManager.getCurrentUser(this)
+        if (currentUser != null) {
+            tvHeaderSubtitle?.text = "${currentUser.displayName} • ${currentUser.email}"
+        }
         val menu = binding.navView.menu
+        val bottomMenu = binding.bottomNavigation.menu
+
+        for (i in 0 until menu.size()) {
+            val item = menu.getItem(i)
+            item.isVisible = isDestinationAllowed(mode, item.itemId)
+        }
+        for (i in 0 until bottomMenu.size()) {
+            val item = bottomMenu.getItem(i)
+            item.isVisible = (item.itemId == R.id.navigation_more) || isDestinationAllowed(mode, item.itemId)
+        }
 
         when (mode) {
             AppMode.OWNER, AppMode.SHOP_OWNER -> {
                 tvHeaderRoleBadge?.text = if (mode == AppMode.OWNER) "👑 App Owner" else "👑 Shop Owner (Master)"
-                for (i in 0 until menu.size()) {
-                    menu.getItem(i).isVisible = true
-                }
             }
-
-
             AppMode.SELLER_STAFF -> {
                 tvHeaderRoleBadge?.text = "💼 Seller / Staff Mode"
-                // Hide sensitive store finances, purchases, expenses, reports & admin settings
-                menu.findItem(R.id.navigation_dashboard)?.isVisible = false
-                                menu.findItem(R.id.navigation_purchases)?.isVisible = false
-                menu.findItem(R.id.navigation_expenses)?.isVisible = false
-                menu.findItem(R.id.navigation_reports)?.isVisible = false
-                menu.findItem(R.id.navigation_sellers)?.isVisible = false
-                menu.findItem(R.id.navigation_settings)?.isVisible = false
-                menu.findItem(R.id.navigation_repairs)?.isVisible = false
-
-                // Show seller items
-                menu.findItem(R.id.navigation_new_sale)?.isVisible = true
-                menu.findItem(R.id.navigation_sales)?.isVisible = true
-                menu.findItem(R.id.navigation_inventory)?.isVisible = true
-                menu.findItem(R.id.navigation_online_catalog)?.isVisible = true
-                menu.findItem(R.id.navigation_customers)?.isVisible = true
-                menu.findItem(R.id.navigation_dues)?.isVisible = true
-                menu.findItem(R.id.navigation_imei)?.isVisible = true
-                menu.findItem(R.id.navigation_about)?.isVisible = true
-                menu.findItem(R.id.navigation_lock_app)?.isVisible = true
-
-                // Start on Sales
-                navController.navigate(R.id.navigation_sales)
+                if (isFreshLaunch && navController.currentDestination?.id != R.id.navigation_sales) {
+                    val navOpts = NavOptions.Builder()
+                        .setPopUpTo(R.id.navigation_dashboard, true)
+                        .build()
+                    navController.navigate(R.id.navigation_sales, null, navOpts)
+                }
             }
-
             AppMode.REPAIR_TECH -> {
                 tvHeaderRoleBadge?.text = "🔧 Repair Technician Mode"
-                // Hide store finances, sales POS, purchases, expenses, reports, sellers & settings
-                menu.findItem(R.id.navigation_dashboard)?.isVisible = false
-                                menu.findItem(R.id.navigation_new_sale)?.isVisible = false
-                menu.findItem(R.id.navigation_sales)?.isVisible = false
-                menu.findItem(R.id.navigation_purchases)?.isVisible = false
-                menu.findItem(R.id.navigation_expenses)?.isVisible = false
-                menu.findItem(R.id.navigation_reports)?.isVisible = false
-                menu.findItem(R.id.navigation_sellers)?.isVisible = false
-                menu.findItem(R.id.navigation_settings)?.isVisible = false
-
-                // Show repair technician items
-                menu.findItem(R.id.navigation_repairs)?.isVisible = true
-                menu.findItem(R.id.navigation_inventory)?.isVisible = true // for spare parts & repair devices
-                menu.findItem(R.id.navigation_customers)?.isVisible = true
-                menu.findItem(R.id.navigation_imei)?.isVisible = true
-                menu.findItem(R.id.navigation_about)?.isVisible = true
-                menu.findItem(R.id.navigation_lock_app)?.isVisible = true
-
-                // Start on Repairs
-                navController.navigate(R.id.navigation_repairs)
+                if (isFreshLaunch && navController.currentDestination?.id != R.id.navigation_repairs) {
+                    val navOpts = NavOptions.Builder()
+                        .setPopUpTo(R.id.navigation_dashboard, true)
+                        .build()
+                    navController.navigate(R.id.navigation_repairs, null, navOpts)
+                }
             }
             AppMode.BASIC_USER -> {
                 tvHeaderRoleBadge?.text = "Pending Approval"
-                for (i in 0 until menu.size()) {
-                    menu.getItem(i).isVisible = false
-                }
-                menu.findItem(R.id.navigation_lock_app)?.isVisible = true
             }
-            else -> {}
         }
+        invalidateOptionsMenu()
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
@@ -219,27 +279,35 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    override fun onPrepareOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.findItem(R.id.action_new_sale)?.isVisible = isDestinationAllowed(activeMode, R.id.navigation_new_sale)
+        menu.findItem(R.id.action_cash_closing)?.isVisible = isDestinationAllowed(activeMode, R.id.navigation_cash_closing)
+        menu.findItem(R.id.action_sync_center)?.isVisible = isDestinationAllowed(activeMode, R.id.navigation_sync_center)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
         return when (item.itemId) {
             R.id.action_new_sale -> {
-                navController.navigate(R.id.navigation_new_sale)
-                true
+                if (isDestinationAllowed(activeMode, R.id.navigation_new_sale)) {
+                    navController.navigate(R.id.navigation_new_sale)
+                    true
+                } else false
             }
             R.id.action_cash_closing -> {
-                navController.navigate(R.id.navigation_cash_closing)
-                true
+                if (isDestinationAllowed(activeMode, R.id.navigation_cash_closing)) {
+                    navController.navigate(R.id.navigation_cash_closing)
+                    true
+                } else false
             }
             R.id.action_sync_center -> {
-                navController.navigate(R.id.navigation_sync_center)
-                true
+                if (isDestinationAllowed(activeMode, R.id.navigation_sync_center)) {
+                    navController.navigate(R.id.navigation_sync_center)
+                    true
+                } else false
             }
             R.id.action_lock_app -> {
-                com.shopkeeper.mobileshop.security.AppLockManager.lockNow()
-                val intent = Intent(this, LockScreenActivity::class.java).apply {
-                    putExtra(LockScreenActivity.EXTRA_LOCKED_MODE, true)
-                }
-                startActivity(intent)
-                finish()
+                lockAndReturnToLockScreen()
                 true
             }
             else -> super.onOptionsItemSelected(item)
@@ -248,13 +316,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (AppPreferences.isLockEnabled(this) && !com.shopkeeper.mobileshop.security.AppLockManager.isAppUnlocked()) {
-            val intent = Intent(this, LockScreenActivity::class.java).apply {
-                putExtra(LockScreenActivity.EXTRA_LOCKED_MODE, true)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            startActivity(intent)
-            finish()
+        val resolvedMode = resolveAuthorizedModeOrRedirect() ?: return
+        if (resolvedMode != activeMode) {
+            activeMode = resolvedMode
+            configureDrawerForRole(activeMode, isFreshLaunch = true)
         }
     }
 
