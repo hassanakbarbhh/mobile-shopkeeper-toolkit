@@ -97,45 +97,53 @@ jobs:
           gradle testDebugUnitTest --no-daemon --stacktrace
           echo "==> [CHECK 1/2 PASSED] Code logic, Kotlin compilation & tests are 100% error-free."
 
-      - name: "Verification Check 2 of 2: Assemble Debug APK & Packaging"
+      - name: "Verification Check 2 of 2: Assemble Clean R8-Shrunk APK"
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "=========================================================="
-          echo "==> [CHECK 2/2] Executing Full Gradle APK Assembly & Packaging..."
+          echo "==> [CHECK 2/2] Assembling Clean R8-Minified & Resource-Shrunk APK..."
           echo "=========================================================="
-          gradle assembleDebug --no-daemon --stacktrace
-          echo "==> [CHECK 2/2 PASSED] APK assembly completed without errors."
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+            export KEYSTORE_FILE="release.keystore"
+          fi
+          gradle assembleRelease --no-daemon --stacktrace
+          echo "==> [CHECK 2/2 PASSED] Clean APK assembly completed without errors."
 
-      - name: "Double-Check Verification: Validate APK Output, Size & Checksum"
+      - name: "Double-Check Verification: Validate Clean APK Output, Size & Checksum"
         run: |
           echo "=========================================================="
-          echo "==> [DOUBLE-CHECK AUDIT] Validating APK Output Artifact..."
+          echo "==> [DOUBLE-CHECK AUDIT] Validating Clean APK Output Artifact..."
           echo "=========================================================="
-          APK_FILE=$(find app/build/outputs/apk/ -name "*.apk" | head -n 1)
+          APK_FILE=$(find app/build/outputs/apk/release/ -name "*.apk" | head -n 1)
           if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
-            echo "ERROR: Double-check verification failed! APK file was not produced."
+            echo "ERROR: Double-check verification failed! Release APK was not produced."
             exit 1
           fi
 
           FILE_SIZE=$(stat -c%s "$APK_FILE")
-          if [ "$FILE_SIZE" -lt 2097152 ]; then
-            echo "ERROR: Double-check verification failed! APK size ($FILE_SIZE bytes) is below minimum 2MB threshold."
+          if [ "$FILE_SIZE" -lt 1048576 ]; then
+            echo "ERROR: Double-check verification failed! APK size ($FILE_SIZE bytes) is below minimum 1MB threshold."
             exit 1
           fi
 
           SIZE_MB=$(awk "BEGIN {printf \"%.2f\", $FILE_SIZE/1048576}")
-          echo "SUCCESS: APK verified! File: $APK_FILE, Size: ${SIZE_MB} MB"
+          echo "SUCCESS: Clean APK verified! File: $APK_FILE, Size: ${SIZE_MB} MB"
 
-          # Copy to release-friendly name
           mkdir -p release_output
-          cp "$APK_FILE" "release_output/MobileShopkeeper-v6.1.0-debug.apk"
-          sha256sum "release_output/MobileShopkeeper-v6.1.0-debug.apk" > "release_output/MobileShopkeeper-v6.1.0-debug.apk.sha256"
+          cp "$APK_FILE" "release_output/MobileShopkeeper-v6.2.0-clean.apk"
+          sha256sum "release_output/MobileShopkeeper-v6.2.0-clean.apk" > "release_output/MobileShopkeeper-v6.2.0-clean.apk.sha256"
 
-          echo "SHA-256 Checksum: $(cat release_output/MobileShopkeeper-v6.1.0-debug.apk.sha256)"
+          echo "SHA-256 Checksum: $(cat release_output/MobileShopkeeper-v6.2.0-clean.apk.sha256)"
 
-      - name: Upload APK as Workflow Artifact
+      - name: Upload Clean APK as Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MobileShopkeeper-APK-Debug
+          name: MobileShopkeeper-APK-Clean
           path: release_output/*
           retention-days: 30
 
@@ -168,39 +176,38 @@ jobs:
             exit 0
           fi
           mkdir -p release_output
-          cp "$AAB_FILE" "release_output/MobileShopkeeper-v6.1.0-release.aab"
-          sha256sum "release_output/MobileShopkeeper-v6.1.0-release.aab" > "release_output/MobileShopkeeper-v6.1.0-release.aab.sha256"
+          cp "$AAB_FILE" "release_output/MobileShopkeeper-v6.2.0-release.aab"
+          sha256sum "release_output/MobileShopkeeper-v6.2.0-release.aab" > "release_output/MobileShopkeeper-v6.2.0-release.aab.sha256"
 
       - name: Upload AAB as Workflow Artifact
         if: startsWith(github.ref, 'refs/tags/v6.') || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
           name: MobileShopkeeper-AAB-Release
-          path: release_output/MobileShopkeeper-v6.1.0-release.aab
+          path: release_output/MobileShopkeeper-v6.2.0-release.aab
           if-no-files-found: ignore
           retention-days: 30
           
-      - name: Create GitHub Release with APK/AAB
+      - name: Create GitHub Release with Clean APK/AAB
         if: (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') && github.event_name != 'pull_request'
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.1.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.2.{0}', github.run_number) }}
           files: |
             release_output/*
           fail_on_unmatched_files: false
           generate_release_notes: false
-          name: "Mobile Shopkeeper POS v6.1.0 (Build #${{ github.run_number }})"
+          name: "Mobile Shopkeeper POS v6.2.0 (Build #${{ github.run_number }})"
           body: |
-            ### 📱 Mobile Shopkeeper Point of Sale — v6.1.0 (Build #${{ github.run_number }})
+            ### 📱 Mobile Shopkeeper POS — v6.2.0 (Build #${{ github.run_number }})
             **Highlights:**
-            - Fixed login, biometric bypass, rate-limit lockout, sign-up Firestore race, Google/Phone OTP verification, RBAC gating, and account deletion.
-            - Hardened `firestore.rules` and `database.rules.json` against privilege escalation and cross-tenant access.
-            - Fixed real SQLite WAL-checkpointed backup/restore, `SyncEngine` self-cancel loop, `InboundSyncEngine` cursor/ID mapping, `SyncWorker` JSON conversion, barcode double-scan billing, Bluetooth permissions, thermal receipt cropping, partial dues, cash closing math, CSV formula injection, and soft-delete filters.
-            - Modernized Material 3 themes (light & dark tonal surfaces), toolbar contrast, 80dp bottom nav clearance, rounded cards/buttons, and active user header.
-            - Removed 52 leftover temporary patch scripts from the repository root.
+            - **Redesigned Login & Register UI (Material 3):** Simple 2-tab Sign In / Create Account flow, 1-tap Google Sign-In front & center, progressive role selection shown only on Create Account, inline field errors, Phone SMS link, dark-mode theme attributes, and keyboard `adjustResize` fix.
+            - **Much Cleaner, Smaller R8-Shrunk APK:** Removed unused Jetpack Compose compiler/runtime & 15 unused drawables, converted 1.15 MB of raw JPEGs to WebP (saving ~1.08 MB), filtered 100+ unused locale strings to `en`/`ur`, enabled R8 minification & resource shrinking (`debuggable=false`), and signed with the stable CI SHA-1 keystore.
+            - **Fixes & Polish:** Fixed `SplashActivity` handler leak & auth-bypass catch block, migrated all remaining `MaterialComponents` layouts to Material 3, updated app name & version strings, and added Robolectric runtime tests for `LockScreenActivity`.
+            - **Cloud Backend Ready:** Firestore API & `(default)` DB live in `asia-south1` with audited **4/5** `firestore.rules` deployed.
 
             #### 📦 Download & Install:
-            - **APK Binary:** `MobileShopkeeper-v6.1.0-debug.apk`
+            - **Clean APK Binary:** `MobileShopkeeper-v6.2.0-clean.apk`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

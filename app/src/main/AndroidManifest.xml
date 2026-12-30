@@ -46,6 +46,7 @@
         <activity
             android:name=".ui.auth.LockScreenActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MobileShopkeeper.NoActionBar" />
 
         <activity

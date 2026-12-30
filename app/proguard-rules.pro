@@ -2,9 +2,13 @@
 -keep class com.shopkeeper.mobileshop.data.db.entity.** { *; }
 -keepclassmembers class * extends androidx.room.RoomDatabase { *; }
 
-# Firebase
+# Firebase & Google Sign-In
 -keep class com.google.firebase.auth.** { *; }
 -keep class com.google.firebase.firestore.** { *; }
+-keep class com.google.firebase.analytics.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+-keep class androidx.security.crypto.** { *; }
+-dontwarn com.google.errorprone.annotations.**
 
 # ZXing Barcode Scanner
 -keep class com.journeyapps.barcodescanner.** { *; }

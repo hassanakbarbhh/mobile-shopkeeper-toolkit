@@ -16,34 +16,36 @@ import com.shopkeeper.mobileshop.utils.AppPreferences
 class SplashActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySplashBinding
+    private val splashHandler = Handler(Looper.getMainLooper())
+    private val navigateRunnable = Runnable { navigateToNext() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
             binding = ActivitySplashBinding.inflate(layoutInflater)
             setContentView(binding.root)
-
-            Handler(Looper.getMainLooper()).postDelayed({
-                navigateToNext()
-            }, 1200)
+            splashHandler.postDelayed(navigateRunnable, 600)
         } catch (e: Exception) {
-            // Safe fallback
             navigateToNext()
         }
+    }
+
+    override fun onDestroy() {
+        splashHandler.removeCallbacks(navigateRunnable)
+        super.onDestroy()
     }
 
     private fun navigateToNext() {
         if (isFinishing || isDestroyed) return
         try {
-            // Security login interface
             val intent = Intent(this, LockScreenActivity::class.java).apply {
                 if (AppPreferences.isLockEnabled(this@SplashActivity)) {
                     putExtra(LockScreenActivity.EXTRA_LOCKED_MODE, true)
                 }
             }
             startActivity(intent)
-        } catch (e: Exception) {
-            startActivity(Intent(this, MainActivity::class.java))
+        } catch (_: Exception) {
+            // Never bypass LockScreenActivity into MainActivity on launch error
         }
         finish()
     }
