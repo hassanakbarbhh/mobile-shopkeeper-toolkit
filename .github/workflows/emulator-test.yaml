@@ -111,7 +111,7 @@ jobs:
             local coords
             if coords="$(python3 /tmp/find_bounds.py "$xml_file" "$mode" "$target")"; then
               echo "==> Tapping $label at $coords"
-              adb shell input tap $coords
+              adb -s emulator-5554 shell input tap $coords
               return 0
             fi
             echo "WARNING: Could not find $label ($mode=$target) in $xml_file"
@@ -120,64 +120,65 @@ jobs:
 
           dump_ui() {
             local out="$1"
-            adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/window_dump.xml "$out" >/dev/null 2>&1 || true
+            adb -s emulator-5554 shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+            adb -s emulator-5554 pull /sdcard/window_dump.xml "$out" >/dev/null 2>&1 || true
           }
 
           echo "==> Creating AVD test_api34 (Pixel 6, API 34 google_apis x86_64)..."
           echo "no" | avdmanager create avd --force -n test_api34 \
             --package "system-images;android-34;google_apis;x86_64" \
             --device "pixel_6"
+          printf 'hw.cpu.ncore=2\n' >> "$HOME/.android/avd/test_api34.avd/config.ini"
 
           echo "==> Launching headless emulator..."
           adb start-server
           nohup "$ANDROID_HOME/emulator/emulator" \
+            -port 5554 \
             -avd test_api34 \
             -no-snapshot-save \
-            -no-snapshot-load \
             -no-window \
             -gpu swiftshader_indirect \
             -noaudio \
             -no-boot-anim \
-            -camera-back none \
-            -camera-front none \
-            -no-metrics \
-            -memory 2048 \
             </dev/null >/tmp/emulator.log 2>&1 &
+          EMU_PID=$!
 
-          echo "==> Waiting for emulator boot..."
-          timeout 240 adb wait-for-device
+          echo "==> Waiting for emulator boot (pid=$EMU_PID)..."
           boot_ok=0
-          for i in $(seq 1 60); do
-            bc="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            ba="$(adb shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r' || true)"
-            if [ "$bc" = "1" ] && [ "$ba" = "stopped" ]; then
-              echo "Emulator booted cleanly after ~$((i * 4))s!"
+          for i in $(seq 1 90); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              echo "ERROR: Emulator process exited prematurely!"
+              tail -n 80 /tmp/emulator.log || true
+              exit 1
+            fi
+            bc="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$bc" = "1" ]; then
+              echo "Emulator booted cleanly after ~$((i * 2))s!"
               boot_ok=1
               break
             fi
-            sleep 4
+            sleep 2
           done
           if [ "$boot_ok" -ne 1 ]; then
-            echo "ERROR: Emulator failed to finish booting in time."
-            tail -n 60 /tmp/emulator.log || true
+            echo "ERROR: Emulator failed to finish booting within 180s."
+            tail -n 80 /tmp/emulator.log || true
             exit 1
           fi
 
-          adb shell wm dismiss-keyguard || true
-          adb shell input keyevent 82 || true
-          adb shell settings put global window_animation_scale 0 || true
-          adb shell settings put global transition_animation_scale 0 || true
-          adb shell settings put global animator_duration_scale 0 || true
+          adb -s emulator-5554 shell wm dismiss-keyguard || true
+          adb -s emulator-5554 shell input keyevent 82 || true
+          adb -s emulator-5554 shell settings put global window_animation_scale 0.0 || true
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0.0 || true
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0.0 || true
 
           echo "==> Installing clean R8-shrunk APK..."
-          adb install -r /tmp/app-clean.apk
-          adb logcat -c
+          adb -s emulator-5554 install -r /tmp/app-clean.apk
+          adb -s emulator-5554 logcat -c
 
           echo "==> Launching SplashActivity..."
-          adb shell am start -n com.shopkeeper.mobileshop/.ui.splash.SplashActivity
+          adb -s emulator-5554 shell am start -n com.shopkeeper.mobileshop/.ui.splash.SplashActivity
           sleep 1
-          adb exec-out screencap -p > emulator_artifacts/00_splash_screen.png
+          adb -s emulator-5554 exec-out screencap -p > emulator_artifacts/00_splash_screen.png
 
           echo "==> Waiting for LockScreenActivity transition..."
           lock_ok=0
@@ -189,23 +190,23 @@ jobs:
             fi
             sleep 1
           done
-          adb exec-out screencap -p > emulator_artifacts/01_signin_screen.png
+          adb -s emulator-5554 exec-out screencap -p > emulator_artifacts/01_signin_screen.png
           if [ "$lock_ok" -ne 1 ]; then
             echo "ERROR: LockScreenActivity did not appear within 20s!"
-            adb logcat -d > emulator_artifacts/logcat.txt || true
+            adb -s emulator-5554 logcat -d > emulator_artifacts/logcat.txt || true
             exit 1
           fi
 
           echo "==> Capturing Create Account (Owner)..."
           tap_node emulator_artifacts/01_signin_ui.xml id ":id/btnTabSignUp" "Create Account tab"
           sleep 1.5
-          adb exec-out screencap -p > emulator_artifacts/02_create_account_owner.png
+          adb -s emulator-5554 exec-out screencap -p > emulator_artifacts/02_create_account_owner.png
           dump_ui emulator_artifacts/02_create_account_ui.xml
 
           echo "==> Capturing Create Account (Staff)..."
           tap_node emulator_artifacts/02_create_account_ui.xml text "Staff" "Staff role tab"
           sleep 1.2
-          adb exec-out screencap -p > emulator_artifacts/03_create_account_staff.png
+          adb -s emulator-5554 exec-out screencap -p > emulator_artifacts/03_create_account_staff.png
           dump_ui emulator_artifacts/03_create_account_staff_ui.xml
 
           echo "==> Returning to Sign In and capturing Phone SMS mode..."
@@ -214,7 +215,7 @@ jobs:
           dump_ui emulator_artifacts/01b_signin_ui.xml
           if tap_node emulator_artifacts/01b_signin_ui.xml id ":id/btnTabOtp" "Phone SMS button"; then
             sleep 1.2
-            adb exec-out screencap -p > emulator_artifacts/04_phone_sms.png
+            adb -s emulator-5554 exec-out screencap -p > emulator_artifacts/04_phone_sms.png
             dump_ui emulator_artifacts/04_phone_sms_ui.xml
             if tap_node emulator_artifacts/04_phone_sms_ui.xml id ":id/btnBackFromOtp" "Back from SMS button"; then
               sleep 1.0
@@ -226,12 +227,12 @@ jobs:
           if [ -f emulator_artifacts/01c_signin_ui.xml ]; then
             tap_node emulator_artifacts/01c_signin_ui.xml id ":id/btnLoginSubmit" "Sign In submit button"
             sleep 1.0
-            adb exec-out screencap -p > emulator_artifacts/05_signin_validation.png
+            adb -s emulator-5554 exec-out screencap -p > emulator_artifacts/05_signin_validation.png
             dump_ui emulator_artifacts/05_signin_validation_ui.xml
           fi
 
           echo "==> Dumping logcat & checking for fatal/R8 runtime errors..."
-          adb logcat -d > emulator_artifacts/logcat.txt
+          adb -s emulator-5554 logcat -d > emulator_artifacts/logcat.txt
           cp /tmp/emulator.log emulator_artifacts/emulator.log || true
 
           if grep -qE "FATAL EXCEPTION|AndroidRuntime:.*com\.shopkeeper\.mobileshop|ClassNotFoundException.*com\.shopkeeper\.mobileshop|NoSuchMethodError.*com\.shopkeeper\.mobileshop|Resources\\\$NotFoundException" emulator_artifacts/logcat.txt; then
@@ -253,6 +254,11 @@ jobs:
       - name: Shutdown Emulator Cleanly
         if: always()
         run: |
+          mkdir -p emulator_artifacts
+          if [ -f /tmp/emulator.log ]; then
+            cp /tmp/emulator.log emulator_artifacts/emulator.log || true
+            tail -n 30 /tmp/emulator.log || true
+          fi
           adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
           sleep 2
           pkill -9 -f qemu-system >/dev/null 2>&1 || true
