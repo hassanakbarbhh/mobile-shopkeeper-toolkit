@@ -50,11 +50,18 @@ jobs:
           touch .env.example
           touch secrets.defaults.properties
 
-          # 1. Guarantee debug.keystore is present for signing
+          # 1. Guarantee debug.keystore is present for signing (prefer stable secret so Google Sign-In SHA-1 never rotates)
           if [ ! -f "debug.keystore" ]; then
-            echo "Generating debug keystore for signed APK packaging..."
-            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+              echo "Restoring stable debug.keystore from repository secret..."
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            else
+              echo "WARNING: DEBUG_KEYSTORE_BASE64 secret not set; generating ephemeral debug keystore (Google Sign-In SHA-1 will differ!)."
+              keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
+          echo "Debug Keystore SHA-1:"
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
           # 2. Guarantee google-services.json is present (prefer repository secret when configured)
           mkdir -p app
@@ -77,6 +84,7 @@ jobs:
           echo "==> Build environment preparation complete."
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
 
       # ================================================================
       # TWICE-CHECKING VERIFICATION PIPELINE

@@ -79,4 +79,9 @@ class UserAuthManagerTest {
         assertFalse(GoogleAuthManager.canAccessRole(context, AppMode.SHOP_OWNER, basicUser))
         assertTrue(GoogleAuthManager.canAccessRole(context, AppMode.SELLER_STAFF, basicUser))
     }
+
+    @Test
+    fun testDefaultGitHubRepoMatchesToolkitRepository() {
+        assertEquals("hassanakbarbhh/mobile-shopkeeper-toolkit", AppPreferences.getGitHubRepo(context))
+    }
 }

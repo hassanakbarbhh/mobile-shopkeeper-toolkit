@@ -164,18 +164,28 @@ object GoogleAuthManager {
     }
 
     fun tryFirebaseAuth(idToken: String?, onDone: (Boolean) -> Unit) {
+        tryFirebaseAuthWithReason(idToken) { ok, _ -> onDone(ok) }
+    }
+
+    fun tryFirebaseAuthWithReason(idToken: String?, onDone: (Boolean, String?) -> Unit) {
         if (idToken.isNullOrBlank()) {
-            onDone(false)
+            onDone(false, "Google Sign-In did not return an ID token. Verify the app signing SHA-1 in Firebase Console (Error Code 10 / 12500) and Web Client ID.")
             return
         }
         try {
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             FirebaseAuth.getInstance().signInWithCredential(credential)
                 .addOnCompleteListener { task ->
-                    onDone(task.isSuccessful)
+                    if (task.isSuccessful) {
+                        onDone(true, null)
+                    } else {
+                        val msg = task.exception?.localizedMessage
+                            ?: "Firebase rejected the Google credential."
+                        onDone(false, msg)
+                    }
                 }
         } catch (e: Throwable) {
-            onDone(false)
+            onDone(false, e.localizedMessage ?: "Firebase Auth initialization failed.")
         }
     }
 }

@@ -134,7 +134,7 @@ object AppPreferences {
     private const val KEY_GITHUB_REPO = "github_repo_slug"
 
     fun getGitHubRepo(ctx: Context): String {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_GITHUB_REPO, "hassanakbarbhh/shopkeeper") ?: "hassanakbarbhh/shopkeeper"
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_GITHUB_REPO, "hassanakbarbhh/mobile-shopkeeper-toolkit") ?: "hassanakbarbhh/mobile-shopkeeper-toolkit"
     }
 
     fun setGitHubRepo(ctx: Context, repo: String) {

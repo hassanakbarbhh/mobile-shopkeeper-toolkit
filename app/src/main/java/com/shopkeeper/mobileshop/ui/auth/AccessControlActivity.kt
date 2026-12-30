@@ -46,14 +46,21 @@ class AccessControlActivity : AppCompatActivity() {
         currentAdminUid = currentUser.uid
         db = firestore
 
+        if (!currentUser.email.isNullOrBlank() && !currentUser.isEmailVerified) {
+            Toast.makeText(this, "Please verify your email address before accessing Admin Controls.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+
         // Verify caller is actually an authorized App Owner/Admin before attaching user list listener
         firestore.collection("users").document(currentUser.uid).get()
             .addOnSuccessListener { doc ->
                 if (isFinishing || isDestroyed) return@addOnSuccessListener
                 val role = doc.getString("role").orEmpty()
+                val isApproved = doc.getBoolean("approved") == true
                 val isAppOwnerFlag = doc.getBoolean("isAppOwner") == true
-                if (!isAppOwnerFlag && role != "OWNER" && role != "APP_ADMIN") {
-                    Toast.makeText(this, "Access denied: App Owner privileges required.", Toast.LENGTH_LONG).show()
+                if (!isApproved || (!isAppOwnerFlag && role != "OWNER" && role != "APP_ADMIN")) {
+                    Toast.makeText(this, "Access denied: Approved App Owner privileges required.", Toast.LENGTH_LONG).show()
                     finish()
                     return@addOnSuccessListener
                 }
@@ -113,11 +120,21 @@ class AccessControlActivity : AppCompatActivity() {
             val user = users[position]
             val email = user["email"] as? String ?: ""
             val role = user["role"] as? String ?: AppMode.BASIC_USER.name
+            val requestedRole = user["requestedRole"] as? String ?: ""
+            val shopCode = user["shopCode"] as? String ?: ""
             val approved = user["approved"] as? Boolean ?: false
             val uid = user["uid"] as? String ?: ""
 
             holder.tvEmail.text = email
-            holder.tvRole.text = "Role: $role"
+            holder.tvRole.text = buildString {
+                append("Role: $role")
+                if (requestedRole.isNotBlank() && requestedRole != role) {
+                    append(" (Requested: $requestedRole)")
+                }
+                if (shopCode.isNotBlank()) {
+                    append(" • Shop: $shopCode")
+                }
+            }
             holder.tvStatus.text = if (approved) "Approved" else "Pending"
 
             holder.btnAction.text = "Manage"
@@ -161,6 +178,10 @@ class AccessControlActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Revoke/Kick") { _, _ ->
+                if (uid == currentAdminUid) {
+                    Toast.makeText(this, "You cannot revoke your own admin account.", Toast.LENGTH_LONG).show()
+                    return@setNegativeButton
+                }
                 firestore.collection("users").document(uid).update(
                     mapOf(
                         "approved" to false,

@@ -5,7 +5,6 @@
 # Firebase
 -keep class com.google.firebase.auth.** { *; }
 -keep class com.google.firebase.firestore.** { *; }
--keep class com.google.firebase.database.** { *; }
 
 # ZXing Barcode Scanner
 -keep class com.journeyapps.barcodescanner.** { *; }

@@ -39,6 +39,7 @@ class CashClosingFragment : Fragment() {
     private var cashSales = 0.0
     private var cashExpenses = 0.0
     private var customerPayments = 0.0
+    private var cashRefunds = 0.0
     private var supplierPayments = 0.0
     private var expectedCash = 0.0
     private var actualCash = 0.0
@@ -95,21 +96,25 @@ class CashClosingFragment : Fragment() {
             cashExpenses = expensesSum
             binding.tvCashExpenses.text = "- " + cashExpenses.money()
 
-            // Cash Customer Payments (subtracting refunds, excluding card/UPI/bank)
+            // Cash Customer Payments (positive received only; refunds counted as cashOut)
             val allPayments = db.paymentDao().getAllPayments().first()
-            customerPayments = allPayments.filter {
+            val todayCashPayments = allPayments.filter {
                 !it.isDeleted &&
                     it.paymentDate in startOfDay..endOfDay &&
                     it.paymentMethod == PaymentMethod.CASH
-            }.sumOf {
-                if (it.paymentType == com.shopkeeper.mobileshop.data.db.entity.PaymentType.REFUND) -it.amount else it.amount
             }
+            customerPayments = todayCashPayments
+                .filter { it.paymentType != com.shopkeeper.mobileshop.data.db.entity.PaymentType.REFUND }
+                .sumOf { it.amount }
+            cashRefunds = todayCashPayments
+                .filter { it.paymentType == com.shopkeeper.mobileshop.data.db.entity.PaymentType.REFUND }
+                .sumOf { it.amount }
             binding.tvCustomerPayments.text = "+ " + customerPayments.money()
 
-            // Supplier Purchases (Cash Outward)
+            // Supplier Purchases + Cash Refunds (Cash Outward)
             val purchasesSum = db.purchaseDao().sumPaidInRange(startOfDay, endOfDay).first() ?: 0.0
             supplierPayments = purchasesSum
-            binding.tvSupplierPayments.text = "- " + supplierPayments.money()
+            binding.tvSupplierPayments.text = "- " + (supplierPayments + cashRefunds).money()
 
             recalculateExpectedCash()
         }
@@ -117,7 +122,7 @@ class CashClosingFragment : Fragment() {
 
     private fun recalculateExpectedCash() {
         openingCash = binding.etOpeningCash.text?.toString()?.toDoubleOrNull() ?: 0.0
-        expectedCash = openingCash + cashSales + customerPayments - cashExpenses - supplierPayments
+        expectedCash = openingCash + cashSales + customerPayments - cashExpenses - supplierPayments - cashRefunds
         binding.tvExpectedCash.text = expectedCash.money()
         updateVariance()
     }
@@ -190,7 +195,7 @@ class CashClosingFragment : Fragment() {
                         closingDate = selectedDate.timeInMillis,
                         openingCash = openingCash,
                         cashIn = cashSales + customerPayments,
-                        cashOut = cashExpenses + supplierPayments,
+                        cashOut = cashExpenses + supplierPayments + cashRefunds,
                         countedCash = actualCash,
                         variance = actualCash - expectedCash,
                         signedBy = signedBy

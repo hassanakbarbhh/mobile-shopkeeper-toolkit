@@ -629,12 +629,14 @@ class SettingsFragment : Fragment() {
 
         Toast.makeText(ctx, "Deleting account...", Toast.LENGTH_SHORT).show()
         user.getIdToken(true).addOnSuccessListener { tokenResult ->
+            if (!isAdded) return@addOnSuccessListener
+            val safeCtx = requireContext()
             val authTimeSec = tokenResult.authTimestamp
             val ageSec = (System.currentTimeMillis() / 1000L) - authTimeSec
             if (ageSec > 300L) {
-                Toast.makeText(ctx, "For security, please sign out and sign in again before deleting your account.", Toast.LENGTH_LONG).show()
-                com.shopkeeper.mobileshop.utils.UserAuthManager.signOut(ctx)
-                val intent = Intent(ctx, LockScreenActivity::class.java).apply {
+                Toast.makeText(safeCtx, "For security, please sign out and sign in again before deleting your account.", Toast.LENGTH_LONG).show()
+                com.shopkeeper.mobileshop.utils.UserAuthManager.signOut(safeCtx)
+                val intent = Intent(safeCtx, LockScreenActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 }
                 startActivity(intent)
@@ -643,6 +645,7 @@ class SettingsFragment : Fragment() {
 
             db.collection("shops").whereEqualTo("ownerUid", uid).get()
                 .addOnSuccessListener { snaps ->
+                    if (!isAdded) return@addOnSuccessListener
                     val batch = db.batch()
                     for (doc in snaps) {
                         batch.delete(doc.reference)

@@ -107,7 +107,6 @@ dependencies {
   implementation(libs.play.services.auth)
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.auth)
-  implementation(libs.firebase.database)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.analytics)
   implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -219,15 +219,18 @@ object UserAuthManager {
                     } else {
                         cleanShopCode
                     }
-                    val shopId = "SHOP_$generatedShopCode"
-                    val isApproved = (safeRole == AppMode.SHOP_OWNER)
+                    val shopId = if (generatedShopCode.isNotBlank()) "SHOP_$generatedShopCode" else ""
                     val now = System.currentTimeMillis()
 
+                    // SECURITY: Always create unverified email signups as unapproved BASIC_USER.
+                    // SHOP_OWNER shop creation and promotion happen atomically on first sign-in
+                    // AFTER Firebase Auth verifies token.email_verified == true.
                     val userDoc = hashMapOf<String, Any>(
                         "email" to cleanEmail,
                         "displayName" to cleanName,
-                        "role" to safeRole.name,
-                        "approved" to isApproved,
+                        "role" to AppMode.BASIC_USER.name,
+                        "requestedRole" to safeRole.name,
+                        "approved" to false,
                         "shopName" to cleanShopName,
                         "shopNumber" to cleanShopNumber,
                         "shopAddress" to cleanShopAddress,
@@ -241,7 +244,7 @@ object UserAuthManager {
                         val newUser = UserAccount(
                             email = cleanEmail,
                             displayName = cleanName,
-                            role = safeRole,
+                            role = AppMode.BASIC_USER,
                             passwordHash = SecureStorage.hashPassword(context, password),
                             authProvider = "firebase_email",
                             isVerified = fbUser.isEmailVerified,
@@ -254,8 +257,8 @@ object UserAuthManager {
                         auth.signOut()
                         LoginRateLimiter.reset(context)
                         val msg = if (emailSent) {
-                            if (isApproved) {
-                                "Registration successful! A verification link has been sent to $cleanEmail. Please verify before signing in."
+                            if (safeRole == AppMode.SHOP_OWNER) {
+                                "Registration successful! A verification link has been sent to $cleanEmail. Verify your email, then sign in to activate your shop."
                             } else {
                                 "Registration successful! Please verify your email ($cleanEmail) and wait for shop owner approval before signing in."
                             }
@@ -265,48 +268,17 @@ object UserAuthManager {
                         onResult(true, msg, newUser)
                     }
 
-                    val writeProfileAndFinish: () -> Unit = {
-                        db.collection("users").document(fbUser.uid).set(userDoc)
-                            .addOnSuccessListener {
-                                fbUser.sendEmailVerification()
-                                    .addOnCompleteListener { verifyTask ->
-                                        finalizeRegistration(verifyTask.isSuccessful)
-                                    }
-                            }
-                            .addOnFailureListener { e ->
-                                auth.signOut()
-                                onResult(false, "Account created but profile setup failed: ${e.localizedMessage}. Please sign in again to retry.", null)
-                            }
-                    }
-
-                    if (safeRole == AppMode.SHOP_OWNER) {
-                        val shopDoc = hashMapOf<String, Any>(
-                            "ownerUid" to fbUser.uid,
-                            "shopName" to cleanShopName.ifBlank { "Mobile Hub" },
-                            "shopNumber" to cleanShopNumber,
-                            "shopAddress" to cleanShopAddress,
-                            "shopCode" to generatedShopCode,
-                            "members" to listOf(fbUser.uid),
-                            "createdAt" to now,
-                            "updatedAt" to now
-                        )
-                        val batch = db.batch()
-                        batch.set(db.collection("users").document(fbUser.uid), userDoc)
-                        batch.set(db.collection("shops").document(shopId), shopDoc)
-                        batch.commit()
-                            .addOnSuccessListener {
-                                fbUser.sendEmailVerification()
-                                    .addOnCompleteListener { verifyTask ->
-                                        finalizeRegistration(verifyTask.isSuccessful)
-                                    }
-                            }
-                            .addOnFailureListener { e ->
-                                auth.signOut()
-                                onResult(false, "Failed to initialize shop and profile: ${e.localizedMessage}", null)
-                            }
-                    } else {
-                        writeProfileAndFinish()
-                    }
+                    db.collection("users").document(fbUser.uid).set(userDoc)
+                        .addOnSuccessListener {
+                            fbUser.sendEmailVerification()
+                                .addOnCompleteListener { verifyTask ->
+                                    finalizeRegistration(verifyTask.isSuccessful)
+                                }
+                        }
+                        .addOnFailureListener { e ->
+                            auth.signOut()
+                            onResult(false, "Account created but profile setup failed: ${e.localizedMessage}. Please sign in again to retry.", null)
+                        }
                 }
         } catch (e: Throwable) {
             onResult(false, "Registration failed: ${e.localizedMessage ?: "Authentication error."}", null)
@@ -400,6 +372,65 @@ object UserAuthManager {
                                 val actualRole = runCatching { AppMode.valueOf(roleStr) }.getOrDefault(AppMode.BASIC_USER)
 
                                 if (!isApproved || actualRole == AppMode.BASIC_USER) {
+                                    val requestedRoleStr = doc.getString("requestedRole").orEmpty()
+                                    val docShopCode = doc.getString("shopCode")?.trim()?.uppercase().orEmpty()
+                                    val userShopId = resolveShopId(doc.getString("shopId"), docShopCode).orEmpty()
+                                    if (
+                                        !isApproved &&
+                                        actualRole == AppMode.BASIC_USER &&
+                                        requestedRoleStr == AppMode.SHOP_OWNER.name &&
+                                        docShopCode.isNotBlank() &&
+                                        userShopId == "SHOP_$docShopCode" &&
+                                        userShopId != "SHOP_MAIN"
+                                    ) {
+                                        val now = System.currentTimeMillis()
+                                        val shopDoc = hashMapOf<String, Any>(
+                                            "ownerUid" to fbUser.uid,
+                                            "shopName" to (doc.getString("shopName")?.takeIf { it.isNotBlank() } ?: "Mobile Hub"),
+                                            "shopNumber" to doc.getString("shopNumber").orEmpty(),
+                                            "shopAddress" to doc.getString("shopAddress").orEmpty(),
+                                            "shopCode" to docShopCode,
+                                            "members" to listOf(fbUser.uid),
+                                            "createdAt" to now,
+                                            "updatedAt" to now
+                                        )
+                                        val batch = db.batch()
+                                        batch.update(
+                                            db.collection("users").document(fbUser.uid),
+                                            mapOf(
+                                                "role" to AppMode.SHOP_OWNER.name,
+                                                "approved" to true,
+                                                "updatedAt" to now
+                                            )
+                                        )
+                                        batch.set(db.collection("shops").document(userShopId), shopDoc)
+                                        batch.commit()
+                                            .addOnSuccessListener {
+                                                val passwordHash = SecureStorage.hashPassword(context, password)
+                                                val user = UserAccount(
+                                                    email = cleanInput,
+                                                    displayName = doc.getString("displayName")?.takeIf { it.isNotBlank() }
+                                                        ?: cleanInput.substringBefore("@"),
+                                                    role = AppMode.SHOP_OWNER,
+                                                    passwordHash = passwordHash,
+                                                    authProvider = "firebase_email",
+                                                    isVerified = true,
+                                                    createdAt = doc.getLong("createdAt") ?: now,
+                                                    uid = fbUser.uid,
+                                                    shopId = userShopId
+                                                )
+                                                ShopIdentityManager.setShopId(context, userShopId)
+                                                upsertLocalAccount(context, user)
+                                                saveSession(context, user)
+                                                LoginRateLimiter.reset(context)
+                                                onResult(true, "Shop activated! Signed in as ${user.role.displayName}", user)
+                                            }
+                                            .addOnFailureListener { e ->
+                                                auth.signOut()
+                                                onResult(false, "Failed to activate shop after verification: ${e.localizedMessage}", null)
+                                            }
+                                        return@addOnSuccessListener
+                                    }
                                     auth.signOut()
                                     onResult(false, "Your account is pending approval from the shop owner.", null)
                                     return@addOnSuccessListener
@@ -432,6 +463,7 @@ object UserAuthManager {
                                     "displayName" to (fbUser.displayName?.takeIf { it.isNotBlank() }
                                         ?: cleanInput.substringBefore("@")),
                                     "role" to AppMode.BASIC_USER.name,
+                                    "requestedRole" to AppMode.BASIC_USER.name,
                                     "approved" to false,
                                     "createdAt" to now,
                                     "updatedAt" to now
@@ -637,13 +669,17 @@ object UserAuthManager {
         val cleanShopCode = SecuritySanitizer.stripControlChars(shopCode).uppercase()
         val safeRole = normalizeSelfSignupRole(role)
 
-        GoogleAuthManager.tryFirebaseAuth(idToken) { success ->
+        GoogleAuthManager.tryFirebaseAuthWithReason(idToken) { success, authError ->
             val auth = runCatching { FirebaseAuth.getInstance() }.getOrNull()
             val fbUser = auth?.currentUser
             if (!success || auth == null || fbUser == null) {
                 GoogleAuthManager.signOut(context) {}
-                onResult(false, "Failed to authenticate Google token with Firebase. Please check Firebase SHA-1 and Web Client ID.", null)
-                return@tryFirebaseAuth
+                onResult(
+                    false,
+                    authError ?: "Failed to authenticate Google token with Firebase. Check Google Sign-In provider, SHA-1, and Web Client ID in Firebase Console.",
+                    null
+                )
+                return@tryFirebaseAuthWithReason
             }
 
             val db = try {
@@ -651,7 +687,7 @@ object UserAuthManager {
             } catch (e: Throwable) {
                 GoogleAuthManager.signOut(context) {}
                 onResult(false, "Cloud database is unavailable.", null)
-                return@tryFirebaseAuth
+                return@tryFirebaseAuthWithReason
             }
 
             db.collection("users").document(fbUser.uid).get()
@@ -662,6 +698,64 @@ object UserAuthManager {
                         val actualRole = runCatching { AppMode.valueOf(roleStr) }.getOrDefault(AppMode.BASIC_USER)
 
                         if (!isApproved || actualRole == AppMode.BASIC_USER) {
+                            val requestedRoleStr = doc.getString("requestedRole").orEmpty()
+                            val docShopCode = doc.getString("shopCode")?.trim()?.uppercase().orEmpty()
+                            val userShopId = resolveShopId(doc.getString("shopId"), docShopCode).orEmpty()
+                            if (
+                                !isApproved &&
+                                actualRole == AppMode.BASIC_USER &&
+                                requestedRoleStr == AppMode.SHOP_OWNER.name &&
+                                docShopCode.isNotBlank() &&
+                                userShopId == "SHOP_$docShopCode" &&
+                                userShopId != "SHOP_MAIN"
+                            ) {
+                                val now = System.currentTimeMillis()
+                                val shopDoc = hashMapOf<String, Any>(
+                                    "ownerUid" to fbUser.uid,
+                                    "shopName" to (doc.getString("shopName")?.takeIf { it.isNotBlank() } ?: "Mobile Hub"),
+                                    "shopNumber" to doc.getString("shopNumber").orEmpty(),
+                                    "shopAddress" to doc.getString("shopAddress").orEmpty(),
+                                    "shopCode" to docShopCode,
+                                    "members" to listOf(fbUser.uid),
+                                    "createdAt" to now,
+                                    "updatedAt" to now
+                                )
+                                val batch = db.batch()
+                                batch.update(
+                                    db.collection("users").document(fbUser.uid),
+                                    mapOf(
+                                        "role" to AppMode.SHOP_OWNER.name,
+                                        "approved" to true,
+                                        "updatedAt" to now
+                                    )
+                                )
+                                batch.set(db.collection("shops").document(userShopId), shopDoc)
+                                batch.commit()
+                                    .addOnSuccessListener {
+                                        val user = UserAccount(
+                                            email = cleanEmail,
+                                            displayName = doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: cleanName,
+                                            role = AppMode.SHOP_OWNER,
+                                            authProvider = "google",
+                                            photoUrl = photoUrl,
+                                            isVerified = true,
+                                            createdAt = doc.getLong("createdAt") ?: now,
+                                            uid = fbUser.uid,
+                                            shopId = userShopId
+                                        )
+                                        ShopIdentityManager.setShopId(context, userShopId)
+                                        GoogleAuthManager.saveAuthenticatedUser(context, cleanEmail, user.displayName, photoUrl)
+                                        upsertLocalAccount(context, user)
+                                        saveSession(context, user)
+                                        LoginRateLimiter.reset(context)
+                                        onResult(true, "Shop activated! Signed in as ${user.role.displayName}", user)
+                                    }
+                                    .addOnFailureListener { e ->
+                                        GoogleAuthManager.signOut(context) {}
+                                        onResult(false, "Failed to activate shop: ${e.localizedMessage}", null)
+                                    }
+                                return@addOnSuccessListener
+                            }
                             GoogleAuthManager.signOut(context) {}
                             onResult(false, "Your account is pending approval from the shop owner.", null)
                             return@addOnSuccessListener
@@ -703,13 +797,14 @@ object UserAuthManager {
                         } else {
                             cleanShopCode
                         }
-                        val shopId = "SHOP_$actualShopCode"
+                        val shopId = if (actualShopCode.isNotBlank()) "SHOP_$actualShopCode" else ""
                         val now = System.currentTimeMillis()
 
                         val userDoc = hashMapOf<String, Any>(
                             "email" to cleanEmail,
                             "displayName" to cleanName,
-                            "role" to safeRole.name,
+                            "role" to if (isApproved) safeRole.name else AppMode.BASIC_USER.name,
+                            "requestedRole" to safeRole.name,
                             "approved" to isApproved,
                             "shopName" to cleanShopName,
                             "shopNumber" to cleanShopNumber,
@@ -723,28 +818,8 @@ object UserAuthManager {
                         val createProfile: () -> Unit = {
                             db.collection("users").document(fbUser.uid).set(userDoc)
                                 .addOnSuccessListener {
-                                    if (!isApproved) {
-                                        GoogleAuthManager.signOut(context) {}
-                                        onResult(false, "Registration successful. Your account is pending approval from the shop owner.", null)
-                                    } else {
-                                        val newUser = UserAccount(
-                                            email = cleanEmail,
-                                            displayName = cleanName,
-                                            role = safeRole,
-                                            authProvider = "google",
-                                            photoUrl = photoUrl,
-                                            isVerified = true,
-                                            createdAt = now,
-                                            uid = fbUser.uid,
-                                            shopId = shopId
-                                        )
-                                        ShopIdentityManager.setShopId(context, shopId)
-                                        GoogleAuthManager.saveAuthenticatedUser(context, cleanEmail, cleanName, photoUrl)
-                                        upsertLocalAccount(context, newUser)
-                                        saveSession(context, newUser)
-                                        LoginRateLimiter.reset(context)
-                                        onResult(true, "Registration successful!", newUser)
-                                    }
+                                    GoogleAuthManager.signOut(context) {}
+                                    onResult(false, "Registration successful. Your account is pending approval from the shop owner.", null)
                                 }
                                 .addOnFailureListener { e ->
                                     GoogleAuthManager.signOut(context) {}
@@ -868,6 +943,7 @@ object UserAuthManager {
                         "phoneNumber" to phoneNumber,
                         "displayName" to (fbUser.displayName?.takeIf { it.isNotBlank() } ?: phoneNumber),
                         "role" to AppMode.BASIC_USER.name,
+                        "requestedRole" to safeRole.name,
                         "approved" to false,
                         "shopName" to cleanShopName,
                         "shopNumber" to SecuritySanitizer.stripControlChars(shopNumber),

@@ -86,6 +86,11 @@ class LockScreenActivity : AppCompatActivity() {
                         } else {
                             if (message.contains("Sign Up tab", ignoreCase = true)) {
                                 binding.toggleAuthMode.check(R.id.btnTabSignUp)
+                                if (currentRole == AppMode.SHOP_OWNER) {
+                                    binding.etShopName.requestFocus()
+                                } else {
+                                    binding.etShopCode.requestFocus()
+                                }
                             }
                             showError(message)
                         }
@@ -96,10 +101,12 @@ class LockScreenActivity : AppCompatActivity() {
                 }
             } catch (e: ApiException) {
                 setLoading(false)
-                val msg = if (e.statusCode == 12500) {
-                    "Google Sign-In configuration error (Code 12500). Please check SHA-1 in Firebase Console."
-                } else {
-                    "Google Sign-In canceled or encountered an issue (Code ${e.statusCode})."
+                val msg = when (e.statusCode) {
+                    10 -> "Google Sign-In SHA-1 mismatch (Code 10: DEVELOPER_ERROR). Register this APK's SHA-1 fingerprint in Firebase Console."
+                    12500 -> "Google Sign-In configuration error (Code 12500). Check SHA-1 fingerprint and support email in Firebase Console."
+                    7 -> "Network error during Google Sign-In (Code 7). Check your internet connection."
+                    12501 -> "Google Sign-In was canceled."
+                    else -> "Google Sign-In failed (Code ${e.statusCode}). Please try again."
                 }
                 showError(msg)
             } catch (e: Exception) {
@@ -742,12 +749,14 @@ class LockScreenActivity : AppCompatActivity() {
             binding.btnLoginSubmit.isEnabled = false
             binding.btnRegisterSubmit.isEnabled = false
             binding.cardGoogleButton.isEnabled = false
+            binding.btnGoogleSignIn.isEnabled = false
         } else {
             binding.layoutAuthLoading.visibility = View.GONE
             val (isLocked, _) = LoginRateLimiter.checkLockout(this)
             binding.btnLoginSubmit.isEnabled = !isLocked
             binding.btnRegisterSubmit.isEnabled = true
             binding.cardGoogleButton.isEnabled = true
+            binding.btnGoogleSignIn.isEnabled = true
         }
     }
 

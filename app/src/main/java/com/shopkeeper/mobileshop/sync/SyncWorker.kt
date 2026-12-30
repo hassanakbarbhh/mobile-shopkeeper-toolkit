@@ -23,6 +23,14 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         Log.d(TAG, "Starting Bidirectional Cloud Firestore Synchronization...")
+        val authUser = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        }.getOrNull()
+        if (authUser == null) {
+            Log.d(TAG, "Skipping cloud sync: no authenticated Firebase user.")
+            return Result.success()
+        }
+
         val db = AppDatabase.getDatabase(applicationContext)
         val outboxDao = db.outboxDao()
 
@@ -112,6 +120,9 @@ class SyncWorker(
                                 dataMap["userId"] = authUid
                             }
                         }
+                        if (!snapshot.exists()) {
+                            dataMap["version"] = localVer.coerceIn(1L, 1_000_000_000L)
+                        }
                         if (snapshot.exists()) {
                             // Preserve immutable creation/attribution metadata for Firestore rules compatibility
                             snapshot.getLong("createdAt")?.let { dataMap["createdAt"] = it }
@@ -126,17 +137,15 @@ class SyncWorker(
                                 dataMap["userId"] = authUid
                             }
 
-                            val remoteVer = snapshot.getLong("version") ?: 1L
+                            val remoteVer = (snapshot.getLong("version") ?: 1L).coerceAtLeast(0L)
                             val remoteUpdated = snapshot.getLong("updatedAt") ?: 0L
                             val localUpdated = (dataMap["updatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
 
-                            // Advance version deterministically
+                            // Advance version deterministically within Firestore rule max +100 cap
                             if (remoteVer > localVer && remoteUpdated > localUpdated) {
                                 Log.w(TAG, "Concurrent remote edit detected on ${op.entityType}/${op.entityId}: remoteVer=$remoteVer, localVer=$localVer. Merging changes semantically.")
-                                dataMap["version"] = remoteVer + 1L
-                            } else {
-                                dataMap["version"] = maxOf(localVer, remoteVer + 1L)
                             }
+                            dataMap["version"] = (remoteVer + 1L).coerceAtMost(1_000_000_000L)
 
                             // Entity-Specific Semantic Rules:
                             when (op.entityType) {

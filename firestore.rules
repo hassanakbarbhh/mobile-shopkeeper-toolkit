@@ -13,24 +13,30 @@ rules_version = '2';
 //   - phoneNumber: string (optional, 0..40 chars; immutable for non-admin users) - verified phone number for phone-OTP auth (PII)
 //   - displayName: string (optional, 0..100 chars) - display name
 //   - role: string (required, enum) -
-//       self-signup allowed: 'SHOP_OWNER', 'SELLER_STAFF', 'REPAIR_TECH', 'BASIC_USER'
+//       self-signup allowed: 'BASIC_USER' (pending), or 'SHOP_OWNER' (verified email + atomic shop WriteBatch)
 //       admin-assigned only: 'APP_ADMIN', 'OWNER', 'RESELLER', 'REPAIR_SHOP'
-//       (immutable for non-admin users)
+//       (immutable for non-admin users, except one-time verified email SHOP_OWNER activation WriteBatch)
+//   - requestedRole: string (optional, enum: 'SHOP_OWNER', 'SELLER_STAFF', 'REPAIR_TECH', 'BASIC_USER'; immutable for non-admin users) - role requested at signup
 //   - isAppOwner: bool (optional, must be absent or false on self-signup, immutable for non-admin users)
-//   - approved: bool (required; on self-signup must be false unless role == 'SHOP_OWNER'; immutable for non-admin users)
+//   - approved: bool (required; on self-signup must be false unless verified-email SHOP_OWNER atomic WriteBatch; immutable for non-admin users except one-time verified email SHOP_OWNER activation WriteBatch)
 //   - approvedBy: string (optional, 0..128 chars; admin-only on create/update, immutable for non-admin users)
 //   - shopName: string (optional, 0..120 chars) - shop display name
 //   - shopNumber: string (optional, 0..40 chars) - shop contact number (PII)
 //   - shopAddress: string (optional, 0..300 chars) - shop physical address (PII)
 //   - shopCode: string (optional, 0..32 chars; immutable for non-admin users)
 //   - shopId: string (optional, 0..128 chars; immutable for non-admin users)
-//   - createdAt: int (required, epoch ms 0..4102444800000; immutable)
-//   - updatedAt: int (required, epoch ms 0..4102444800000)
+//   - createdAt: int (required, epoch ms 0..4102444800000; immutable) - bounded epoch ms (not request.time) to support offline-first Room outbox sync
+//   - updatedAt: int (required, epoch ms 0..4102444800000; >= createdAt, <= request.time + 5 min clock-skew cap, and non-decreasing on update)
 //   Access:
 //     - read: profile owner or global app owner
-//     - create: self-signup (email must match token.email when present; phone-OTP must match token.phone_number for non-email identifier; no email_verified gate on profile creation) or app owner
-//     - update: owner (restricted immutable fields including email & phoneNumber) or app owner (['role', 'approved', 'approvedBy', 'updatedAt']; approvedBy must equal auth.uid if changed)
-//     - delete: global app owner, or profile owner only when approved == true
+//     - create: app owner, or self-signup (case-insensitive email match; phone-OTP must match token.phone_number) with EITHER:
+//         (a) pending profile (role == 'BASIC_USER', approved == false), OR
+//         (b) verified-email SHOP_OWNER atomic WriteBatch (Google Sign-In) creating /shops/{shopId} (shopId != 'SHOP_MAIN', shopCode ^[A-Z0-9_-]{3,32}$)
+//     - update:
+//         (a) approved owner (verified email if present) profile update restricted to ['displayName', 'shopName', 'shopNumber', 'shopAddress', 'updatedAt'], OR
+//         (b) one-time verified-email SHOP_OWNER activation WriteBatch (when previously unapproved BASIC_USER with requestedRole == 'SHOP_OWNER', isAppOwner != true, and no admin action/approvedBy), OR
+//         (c) global app owner restricted to ['role', 'approved', 'approvedBy', 'updatedAt'] (must always write approvedBy == auth.uid)
+//     - delete: global app owner, or profile owner only when hasVerifiedEmailIfPresent() && approved == true (prevents unverified/revoked delete-and-recreate squatting)
 //
 // Collection: shops
 // Document ID: {shopId} (must equal 'SHOP_' + shopCode on create, 1..128 chars)
@@ -39,18 +45,22 @@ rules_version = '2';
 //   - shopName: string (required, 1..120 chars)
 //   - shopNumber: string (optional, 0..40 chars)
 //   - shopAddress: string (optional, 0..300 chars)
-//   - shopCode: string (required, 1..32 chars; immutable for non-admin users)
-//   - members: list<string> (required, 1..100 UIDs, must contain ownerUid)
+//   - shopCode: string (required, 1..32 chars; matches ^[A-Z0-9_-]{3,32}$ on non-admin create; immutable for non-admin users)
+//   - members: list<string> (required, 1..100 UIDs, must contain ownerUid; first and last elements validated - see platform note below)
 //   - createdAt: int (required, epoch ms; immutable for non-admin users)
-//   - updatedAt: int (required, epoch ms)
+//   - updatedAt: int (required, epoch ms; >= createdAt, <= request.time + 5 min clock-skew cap, and non-decreasing on update)
 //   Access:
-//     - create: app owner, or initial atomic WriteBatch signup (shopId != 'SHOP_MAIN', !exists(/users/{uid}), getAfter(/users/{uid}) has approved == true, role == 'SHOP_OWNER', matching shopId & shopCode)
-//     - read/update/delete: app owner, or approved+email-verified shop owner (and approved+email-verified members for read)
+//     - create: app owner, or verified-email (token.email present and email_verified == true) SHOP_OWNER atomic WriteBatch
+//         (shopId != 'SHOP_MAIN', shopCode ^[A-Z0-9_-]{3,32}$, shopId == 'SHOP_' + shopCode, ownerUid == auth.uid, members == [auth.uid])
+//         coupled to either (a) new Google SHOP_OWNER user doc create or (b) pending email/Google SHOP_OWNER activation update (isAppOwner != true and no admin action/approvedBy)
+//     - get: app owner, or approved+email-verified shop owner/member (with .get() fallbacks)
+//     - list: app owner, or approved+email-verified shop owner/member (direct field expressions for static query analysis)
+//     - update/delete: app owner, or approved+email-verified shop owner
 //
 // Subcollections under shops/{shopId}:
 //   Common SyncWorker metadata fields on all subcollection docs:
 //     - createdAt: int (required, epoch ms; immutable)
-//     - updatedAt: int (required, epoch ms)
+//     - updatedAt: int (required, epoch ms; >= createdAt, <= request.time + 5 min clock-skew cap, and non-decreasing on update)
 //     - id: int | string | null (optional, local Room ID)
 //     - eventId: string (optional, 0..128 chars)
 //     - operationType: string (optional, 0..64 chars)
@@ -58,24 +68,34 @@ rules_version = '2';
 //     - entityId: string (optional, 0..128 chars)
 //     - deviceId: string (optional, 0..128 chars)
 //     - userId: string (required on create and must equal request.auth.uid; immutable on update once set, or optional/self-attributed for legacy docs without userId)
-//     - shopId: string (optional, must equal path shopId if present; immutable once set)
+//     - shopId: string (required on create and must equal path shopId; immutable once set)
 //     - lastModifiedBy: string (required on create & update, 0..128 chars, must equal request.auth.uid)
 //     - lastModifiedDevice: string (optional, 0..128 chars)
 //     - cloudId: string (optional, 0..128 chars)
-//     - version: int (optional, 0..1000000000; monotonically non-decreasing with max +100 jump on update)
+//     - version: int (required on create in 1..1000000000; non-null when present; exact +1 bump capped at 1000000000 on update when existing version is int)
 //     - isDeleted: bool (optional; non-owners cannot set true on create or modify on update)
 //     - deletedAt: int | null (optional, epoch ms; non-owners cannot set > 0 on create or modify on update)
 //   Collections:
-//     - sales: optional bounded items list (<= 200) with element-0 schema/type/bounds guard, discount > 0 requires numeric totalAmount >= discount & finalAmount >= 0;
+//     - sales: required totalAmount & finalAmount (create & update); optional bounded items list (<= 200, productCloudId supported) with first & last element schema/type/bounds/arithmetic guard;
+//         discount <= totalAmount, finalAmount == totalAmount - discount + taxAmount (+/- 0.01);
 //         immutable financial logs; non-owners cannot soft-delete on create; update/delete restricted to approved shop owner or app owner
-//     - products: non-owner members cannot modify purchasePrice, isDeleted, or deletedAt; delete restricted to approved shop owner or app owner
-//     - cash_closing: immutable shift logs; non-owners cannot soft-delete on create; update/delete restricted to approved shop owner or app owner
-//     - payments, expenses: read/create by approved shop members; update restricted to approved shop owner, app owner, or entry creator (userId == auth.uid);
-//         non-owners cannot soft-delete on create or modify isDeleted/deletedAt on update; delete by approved shop owner or app owner
-//     - customers, repairs, purchases (paidAmount > 0 requires numeric totalCost >= paidAmount), imei_assets, suppliers:
-//         read/create/update by approved shop members; non-owners cannot soft-delete on create or modify isDeleted/deletedAt on update;
-//         delete by approved shop owner or app owner
-//         (imei_assets also protects purchasePrice from modification by non-owners)
+//     - products: required non-empty name (create & update); https-only imageUrl; non-owner members cannot modify purchasePrice, sellingPrice, isDeleted, or deletedAt; delete restricted to approved shop owner or app owner
+//     - cash_closing: required closingDate, openingCash, cashIn, cashOut, countedCash, variance (create & update) with variance == countedCash - (openingCash + cashIn - cashOut) (+/- 0.01);
+//         immutable shift logs; non-owners cannot soft-delete on create; update/delete restricted to approved shop owner or app owner
+//     - payments: required amount (create & update); update restricted to approved shop owner, app owner, or entry creator (non-owners cannot alter amount, paymentMethod, saleId, paymentType, customerId, reference, paymentDate, isDeleted, deletedAt); delete by owner/app owner
+//     - expenses: required amount (create & update); update restricted to approved shop owner, app owner, or entry creator (non-owners cannot alter amount, title, category, date, isDeleted, deletedAt); delete by owner/app owner
+//     - purchases: required totalCost (create & update); paidAmount <= totalCost; totalCost == quantity * unitCost (+/- 0.01) when quantity & unitCost present;
+//         update restricted to approved shop owner, app owner, or entry creator (non-owners cannot alter totalCost, paidAmount, quantity, unitCost, paymentStatus, supplierId, supplierName, productName, purchaseDate, purchaseId, imei, isDeleted, deletedAt); delete by owner/app owner
+//     - customers, suppliers: required non-empty name (create & update); read/create/update by approved shop members; non-owners cannot soft-delete on create or modify isDeleted/deletedAt on update; delete by owner/app owner
+//     - repairs: non-owner staff cannot skip to DELIVERED from non-COMPLETED, regress COMPLETED/DELIVERED status, modify cost/imei/customerId/receivedDate once COMPLETED/DELIVERED, modify DELIVERED deliveryDate/customer/device/issue fields, or soft-delete; delete by owner/app owner
+//     - imei_assets: non-owner staff cannot alter purchasePrice/sellingPrice, revert SOLD currentStatus or mutate SOLD identity/product/sale/purchase fields, or soft-delete; delete by owner/app owner
+//
+// Platform Limitation Note (List Iteration):
+//   Firestore Security Rules CEL does not support loops or arbitrary iteration over list
+//   elements. Consequently, list validators enforce strict size bounds (<= 100 for
+//   shops.members, <= 200 for sales.items) and validate boundary elements (index 0 and
+//   index size() - 1). Full per-element validation for middle items must be performed
+//   by trusted backend code (e.g. Cloud Functions) if untrusted clients write multi-item arrays.
 //
 // ===============================================================
 
@@ -101,6 +121,27 @@ service cloud.firestore {
     function hasVerifiedEmailIfPresent() {
       return !('email' in request.auth.token) ||
         request.auth.token.get('email_verified', false) == true;
+    }
+
+    // Check if the caller has a verified email claim (strictly excludes phone-OTP
+    // and unverified email accounts from self-creating shops or self-activating).
+    function hasVerifiedEmail() {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        request.auth.token.get('email_verified', false) == true;
+    }
+
+    // Validate canonical uppercase shop code format (3..32 chars)
+    function isValidShopCode(code) {
+      return code is string &&
+        code.matches('^[A-Z0-9_-]{3,32}$');
+    }
+
+    // Ensure no admin action/revocation marker (approvedBy) is recorded on a user doc
+    function hasNoAdminAction(data) {
+      return !('approvedBy' in data) ||
+        data.approvedBy == null ||
+        data.approvedBy == '';
     }
 
     // Internal helper: caller must verify isAuthenticated() before invoking
@@ -184,11 +225,11 @@ service cloud.firestore {
         email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
     }
 
-    // Validate URL format (http/https only)
+    // Validate URL format (https only)
     function isValidUrl(url) {
       return url is string &&
         url.size() <= 2048 &&
-        (url.matches("^https://.*") || url.matches("^http://.*"));
+        url.matches("^https://.*");
     }
 
     // Validate optional (or null) string field with length bounds
@@ -229,6 +270,14 @@ service cloud.firestore {
         (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
     }
 
+    // Validate optional (strictly non-null when present) version integer
+    function isValidNonNullOptionalVersion(data) {
+      return !('version' in data) ||
+        (data.version is int &&
+         data.version >= 0 &&
+         data.version <= 1000000000);
+    }
+
     // Validate optional (or null) non-negative numeric field within upper bound
     function isOptionalNonNegativeNumber(data, field, maxVal) {
       return !(field in data) ||
@@ -256,23 +305,33 @@ service cloud.firestore {
     // ===============================================================
 
     // Ensure self-signup identifier matches the Firebase Auth token:
-    // - If 'email' claim is present, data.email must equal request.auth.token.email.
+    // - If 'email' claim is present, data.email must match request.auth.token.email (case-insensitive)
+    //   and any non-empty data.phoneNumber must match request.auth.token.phone_number.
     // - If 'email' claim is absent (e.g. phone-OTP), allow non-email data.email only when
-    //   'phone_number' claim is present and matches data.phoneNumber.
-    // Does not require email_verified == true because UserAuthManager creates /users/{uid}
-    // before calling sendEmailVerification().
+    //   'phone_number' claim is present and matches both data.phoneNumber and data.email.
     function matchesAuthEmailIfPresent(data) {
-      return ('email' in request.auth.token && data.email == request.auth.token.email) ||
+      return ('email' in request.auth.token &&
+              data.email is string &&
+              request.auth.token.email is string &&
+              data.email.lower() == request.auth.token.email.lower() &&
+              (!('phoneNumber' in data) ||
+               data.phoneNumber == null ||
+               data.phoneNumber == '' ||
+               ('phone_number' in request.auth.token &&
+                data.phoneNumber == request.auth.token.phone_number))) ||
         (!('email' in request.auth.token) &&
          !isValidEmail(data.email) &&
          'phone_number' in request.auth.token &&
-         request.auth.token.phone_number == data.get('phoneNumber', ''));
+         request.auth.token.phone_number is string &&
+         request.auth.token.phone_number == data.get('phoneNumber', '') &&
+         data.email == request.auth.token.phone_number);
     }
 
     // Validate user profile document schema, types, enums, and bounds
     function isValidUser(data) {
       return data.keys().hasOnly([
-          'email', 'phoneNumber', 'displayName', 'role', 'isAppOwner', 'approved', 'approvedBy',
+          'email', 'phoneNumber', 'displayName', 'role', 'requestedRole',
+          'isAppOwner', 'approved', 'approvedBy',
           'shopName', 'shopNumber', 'shopAddress', 'shopCode', 'shopId',
           'createdAt', 'updatedAt'
         ]) &&
@@ -289,6 +348,8 @@ service cloud.firestore {
           'APP_ADMIN', 'OWNER', 'SHOP_OWNER',
           'SELLER_STAFF', 'REPAIR_TECH', 'RESELLER', 'REPAIR_SHOP', 'BASIC_USER'
         ] &&
+        (!('requestedRole' in data) ||
+         data.requestedRole in ['SHOP_OWNER', 'SELLER_STAFF', 'REPAIR_TECH', 'BASIC_USER']) &&
         isOptionalBool(data, 'isAppOwner') &&
         data.approved is bool &&
         isOptionalString(data, 'approvedBy', 0, 128) &&
@@ -298,23 +359,110 @@ service cloud.firestore {
         isOptionalString(data, 'shopCode', 0, 32) &&
         isOptionalString(data, 'shopId', 0, 128) &&
         isValidEpochMs(data.createdAt) &&
-        isValidEpochMs(data.updatedAt);
+        isValidEpochMs(data.updatedAt) &&
+        data.updatedAt >= data.createdAt &&
+        data.updatedAt <= request.time.toMillis() + 300000;
     }
 
-    // Additional restrictions for self-registration on /users/{userId} create
+    // Additional restrictions for self-registration on /users/{userId} create:
+    // (a) Pending profile: role == 'BASIC_USER' && approved == false (unverified email, verified staff/tech, phone-OTP), OR
+    // (b) Verified Google SHOP_OWNER atomic WriteBatch creating /shops/{shopId} (requires email + email_verified == true).
     function isValidSelfSignupUser(data) {
       return isValidUser(data) &&
         matchesAuthEmailIfPresent(data) &&
         data.get('isAppOwner', false) == false &&
         !('approvedBy' in data) &&
-        data.role in ['SHOP_OWNER', 'SELLER_STAFF', 'REPAIR_TECH', 'BASIC_USER'] &&
-        (data.approved == false || (data.role == 'SHOP_OWNER' && data.approved == true)) &&
-        (!('shopId' in data) || !('shopCode' in data) ||
-         data.shopCode == null || data.shopCode == '' ||
-         (data.shopId is string && data.shopId == 'SHOP_' + data.shopCode));
+        (data.get('shopCode', '') == '' ||
+         data.get('shopCode', '') == null ||
+         isValidShopCode(data.shopCode)) &&
+        (!('shopId' in data) || data.shopId == null || data.shopId == '' ||
+         ('shopCode' in data &&
+          data.shopCode is string &&
+          data.shopCode.size() > 0 &&
+          data.shopId is string &&
+          data.shopId == 'SHOP_' + data.shopCode)) &&
+        (
+          (data.role == 'BASIC_USER' && data.approved == false) ||
+          (hasVerifiedEmail() &&
+           data.role == 'SHOP_OWNER' &&
+           data.get('requestedRole', '') == 'SHOP_OWNER' &&
+           data.approved == true &&
+           'shopCode' in data &&
+           isValidShopCode(data.shopCode) &&
+           'shopId' in data &&
+           data.shopId is string &&
+           data.shopId != 'SHOP_MAIN' &&
+           data.shopId == 'SHOP_' + data.shopCode &&
+           !exists(/databases/$(database)/documents/shops/$(data.shopId)) &&
+           existsAfter(/databases/$(database)/documents/shops/$(data.shopId)) &&
+           getAfter(/databases/$(database)/documents/shops/$(data.shopId)).data.get('ownerUid', '') == request.auth.uid &&
+           getAfter(/databases/$(database)/documents/shops/$(data.shopId)).data.get('shopCode', '') == data.shopCode &&
+           getAfter(/databases/$(database)/documents/shops/$(data.shopId)).data.get('members', []) == [request.auth.uid])
+        );
     }
 
-    // Validate shop members list (bounded, includes ownerUid, valid first element type/length)
+    // One-time atomic activation WriteBatch for verified pending SHOP_OWNER signups (email or Google).
+    // Blocks phone-OTP, unverified emails, admin-revoked accounts (approvedBy present), and SHOP_MAIN squatting.
+    function isValidOwnerActivation(userId) {
+      return isOwner(userId) &&
+        hasVerifiedEmail() &&
+        resource.data.get('isAppOwner', false) == false &&
+        resource.data.get('approved', false) == false &&
+        resource.data.get('role', '') == 'BASIC_USER' &&
+        resource.data.get('requestedRole', '') == 'SHOP_OWNER' &&
+        hasNoAdminAction(resource.data) &&
+        'shopCode' in resource.data &&
+        isValidShopCode(resource.data.shopCode) &&
+        'shopId' in resource.data &&
+        resource.data.shopId is string &&
+        resource.data.shopId == 'SHOP_' + resource.data.shopCode &&
+        resource.data.shopId != 'SHOP_MAIN' &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['role', 'approved', 'updatedAt']) &&
+        request.resource.data.role == 'SHOP_OWNER' &&
+        request.resource.data.approved == true &&
+        !exists(/databases/$(database)/documents/shops/$(resource.data.shopId)) &&
+        existsAfter(/databases/$(database)/documents/shops/$(resource.data.shopId)) &&
+        getAfter(/databases/$(database)/documents/shops/$(resource.data.shopId)).data.get('ownerUid', '') == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/shops/$(resource.data.shopId)).data.get('shopCode', '') == resource.data.shopCode &&
+        getAfter(/databases/$(database)/documents/shops/$(resource.data.shopId)).data.get('members', []) == [request.auth.uid];
+    }
+
+    // Validate atomic SHOP_OWNER shop creation coupled to either:
+    // (a) Verified new Google SHOP_OWNER WriteBatch (!exists(/users/{uid})), OR
+    // (b) Verified pending SHOP_OWNER activation WriteBatch (exists(/users/{uid}) unapproved BASIC_USER with no approvedBy).
+    function isValidOwnerShopCreate(shopId, data) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return hasVerifiedEmail() &&
+        shopId != 'SHOP_MAIN' &&
+        isValidShopCode(data.shopCode) &&
+        data.ownerUid == request.auth.uid &&
+        data.members == [request.auth.uid] &&
+        (
+          (!exists(userPath) &&
+           existsAfter(userPath) &&
+           getAfter(userPath).data.get('approved', false) == true &&
+           getAfter(userPath).data.get('role', '') == 'SHOP_OWNER' &&
+           getAfter(userPath).data.get('requestedRole', '') == 'SHOP_OWNER' &&
+           getAfter(userPath).data.get('shopId', '') == shopId &&
+           getAfter(userPath).data.get('shopCode', '') == data.shopCode) ||
+          (exists(userPath) &&
+           get(userPath).data.get('isAppOwner', false) == false &&
+           get(userPath).data.get('approved', false) == false &&
+           get(userPath).data.get('role', '') == 'BASIC_USER' &&
+           get(userPath).data.get('requestedRole', '') == 'SHOP_OWNER' &&
+           hasNoAdminAction(get(userPath).data) &&
+           get(userPath).data.get('shopId', '') == shopId &&
+           get(userPath).data.get('shopCode', '') == data.shopCode &&
+           existsAfter(userPath) &&
+           getAfter(userPath).data.get('approved', false) == true &&
+           getAfter(userPath).data.get('role', '') == 'SHOP_OWNER' &&
+           getAfter(userPath).data.get('shopId', '') == shopId &&
+           getAfter(userPath).data.get('shopCode', '') == data.shopCode)
+        );
+    }
+
+    // Validate shop members list (bounded, includes ownerUid, validates first & last element types/lengths)
     function isValidMembersList(data, maxSize) {
       return data.members is list &&
         data.members.size() >= 1 &&
@@ -322,7 +470,10 @@ service cloud.firestore {
         data.ownerUid in data.members &&
         data.members[0] is string &&
         data.members[0].size() > 0 &&
-        data.members[0].size() <= 128;
+        data.members[0].size() <= 128 &&
+        data.members[data.members.size() - 1] is string &&
+        data.members[data.members.size() - 1].size() > 0 &&
+        data.members[data.members.size() - 1].size() <= 128;
     }
 
     // Validate shop document schema, types, and bounds
@@ -344,7 +495,14 @@ service cloud.firestore {
         data.shopCode.size() > 0 && data.shopCode.size() <= 32 &&
         isValidMembersList(data, 100) &&
         isValidEpochMs(data.createdAt) &&
-        isValidEpochMs(data.updatedAt);
+        isValidEpochMs(data.updatedAt) &&
+        data.updatedAt >= data.createdAt &&
+        data.updatedAt <= request.time.toMillis() + 300000;
+    }
+
+    // Safely return a numeric field value or 0 when absent/null
+    function safeNumber(data, field) {
+      return (field in data && data[field] is number) ? data[field] : 0;
     }
 
     // Common SyncWorker metadata validation shared by all shop subcollections
@@ -353,6 +511,8 @@ service cloud.firestore {
         data.keys().size() <= 50 &&
         isValidEpochMs(data.createdAt) &&
         isValidEpochMs(data.updatedAt) &&
+        data.updatedAt >= data.createdAt &&
+        data.updatedAt <= request.time.toMillis() + 300000 &&
         isOptionalId(data, 'id') &&
         isOptionalString(data, 'eventId', 0, 128) &&
         isOptionalString(data, 'operationType', 0, 64) &&
@@ -364,7 +524,7 @@ service cloud.firestore {
         isOptionalString(data, 'lastModifiedBy', 0, 128) &&
         isOptionalString(data, 'lastModifiedDevice', 0, 128) &&
         isOptionalString(data, 'cloudId', 0, 128) &&
-        isOptionalIntRange(data, 'version', 0, 1000000000) &&
+        isValidNonNullOptionalVersion(data) &&
         isOptionalBool(data, 'isDeleted') &&
         isOptionalEpochMs(data, 'deletedAt');
     }
@@ -412,21 +572,125 @@ service cloud.firestore {
       );
     }
 
-    // Ensure sync version never rolls back, drops, nulls out, or jumps by more than +100
-    function isValidVersionUpdate() {
-      return (
-        resource.data.get('version', null) is int &&
+    // Require strict SyncWorker metadata on create across all subcollections:
+    // shopId == path shopId, integer version in 1..1000000000, valid userId/lastModifiedBy, and soft-delete guard.
+    function hasValidCreatedSyncMetadata(shopId) {
+      return 'shopId' in request.resource.data &&
+        request.resource.data.shopId is string &&
+        request.resource.data.shopId == shopId &&
         'version' in request.resource.data &&
         request.resource.data.version is int &&
-        request.resource.data.version >= resource.data.version &&
-        request.resource.data.version <= resource.data.version + 100
+        request.resource.data.version >= 1 &&
+        request.resource.data.version <= 1000000000 &&
+        validCreatedUserId() &&
+        validLastModifiedBy() &&
+        validCreatedSoftDeleteState(shopId);
+    }
+
+    // Enforce strict SyncWorker metadata invariants on update across all subcollections:
+    // immutable createdAt/shopId/userId, non-decreasing updatedAt, matching lastModifiedBy, and exact +1 version bump.
+    function hasValidUpdatedSyncMetadata() {
+      return areImmutableFieldsUnchanged(['createdAt']) &&
+        request.resource.data.updatedAt >= resource.data.updatedAt &&
+        shopIdNotModified() &&
+        userIdNotModified() &&
+        validLastModifiedBy() &&
+        isValidVersionUpdate();
+    }
+
+    // Ensure sync version increments strictly by +1 (capped at 1000000000) when existing version is int.
+    // Allows legacy docs lacking an int version to omit or initialize to 1..1000000000.
+    function isValidVersionUpdate() {
+      return (
+        'version' in resource.data &&
+        resource.data.version is int &&
+        'version' in request.resource.data &&
+        request.resource.data.version is int &&
+        (
+          (resource.data.version < 1000000000 &&
+           request.resource.data.version == resource.data.version + 1) ||
+          (resource.data.version == 1000000000 &&
+           request.resource.data.version == 1000000000)
+        )
       ) || (
-        !(resource.data.get('version', null) is int) &&
+        (!('version' in resource.data) || !(resource.data.version is int)) &&
         (!('version' in request.resource.data) ||
          (request.resource.data.version is int &&
-          request.resource.data.version >= 0 &&
-          request.resource.data.version <= 100))
+          request.resource.data.version >= 1 &&
+          request.resource.data.version <= 1000000000))
       );
+    }
+
+    // Prevent non-owner staff from reverting a SOLD IMEI asset to any other status
+    function isValidStaffImeiTransition() {
+      let oldStatus = resource.data.get('currentStatus', '');
+      let newStatus = request.resource.data.get('currentStatus', '');
+      let oldUpper = (oldStatus is string) ? oldStatus.upper() : '';
+      let newUpper = (newStatus is string) ? newStatus.upper() : '';
+      return oldUpper != 'SOLD' || (
+        newUpper == 'SOLD' &&
+        areImmutableFieldsUnchanged([
+          'imei', 'serialNumber', 'saleInvoiceId',
+          'customerId', 'customerName', 'customerPhone',
+          'purchaseId', 'supplierName',
+          'productId', 'productName', 'brand', 'model', 'storage', 'color', 'ptaStatus'
+        ])
+      );
+    }
+
+    // Prevent non-owner staff from skipping straight to DELIVERED from non-COMPLETED states,
+    // regressing COMPLETED/DELIVERED repairs, or altering locked cost/identity/date/device fields.
+    function isValidStaffRepairTransition() {
+      let oldStatus = resource.data.get('status', '');
+      let newStatus = request.resource.data.get('status', '');
+      let oldUpper = (oldStatus is string) ? oldStatus.upper() : '';
+      let newUpper = (newStatus is string) ? newStatus.upper() : '';
+      return (newUpper != 'DELIVERED' || oldUpper in ['COMPLETED', 'DELIVERED']) &&
+        ((!(oldUpper in ['COMPLETED', 'DELIVERED']) && newUpper != 'DELIVERED') ||
+         areImmutableFieldsUnchanged([
+           'actualCost', 'estimatedCost', 'imei', 'customerId', 'receivedDate'
+         ])) &&
+        (oldUpper != 'DELIVERED' || (
+          newUpper == 'DELIVERED' &&
+          areImmutableFieldsUnchanged([
+            'deliveryDate', 'customerName', 'customerPhone',
+            'deviceBrand', 'deviceModel', 'issueDescription'
+          ])
+        )) &&
+        (oldUpper != 'COMPLETED' || newUpper in ['COMPLETED', 'DELIVERED']);
+    }
+
+    // Validate line-item arithmetic when quantity, unitPrice, and totalPrice are all present
+    function hasValidItemTotal(item) {
+      return !('quantity' in item && item.quantity is number &&
+               'unitPrice' in item && item.unitPrice is number &&
+               'totalPrice' in item && item.totalPrice is number) || (
+        item.totalPrice >= item.quantity * item.unitPrice - 0.01 &&
+        item.totalPrice <= item.quantity * item.unitPrice + 0.01
+      );
+    }
+
+    // Validate an individual sale line item map
+    function isValidSaleItem(item) {
+      return item is map &&
+        item.keys().hasOnly([
+          'productId', 'productCloudId', 'productName', 'quantity', 'unitPrice', 'totalPrice', 'imei'
+        ]) &&
+        isOptionalId(item, 'productId') &&
+        isOptionalString(item, 'productCloudId', 0, 128) &&
+        isOptionalString(item, 'productName', 0, 160) &&
+        isOptionalString(item, 'imei', 0, 64) &&
+        isOptionalNonNegativeNumber(item, 'quantity', 10000000) &&
+        isOptionalNonNegativeNumber(item, 'unitPrice', 1000000000) &&
+        isOptionalNonNegativeNumber(item, 'totalPrice', 1000000000) &&
+        hasValidItemTotal(item);
+    }
+
+    // Validate exact sale arithmetic: finalAmount == totalAmount - discount + taxAmount (+/- 0.01)
+    function hasValidSaleTotals(data) {
+      let expected = data.totalAmount - safeNumber(data, 'discount') + safeNumber(data, 'taxAmount');
+      return data.finalAmount >= expected - 0.01 &&
+        data.finalAmount <= expected + 0.01;
     }
 
     function isValidSale(data, shopId) {
@@ -439,12 +703,13 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
+        data.keys().hasAll(['totalAmount', 'finalAmount']) &&
         isOptionalId(data, 'customerId') &&
         isOptionalString(data, 'customerName', 0, 120) &&
-        isOptionalNonNegativeNumber(data, 'totalAmount', 1000000000) &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000 &&
         isOptionalNonNegativeNumber(data, 'discount', 1000000000) &&
         isOptionalNonNegativeNumber(data, 'taxAmount', 1000000000) &&
-        isOptionalNonNegativeNumber(data, 'finalAmount', 1000000000) &&
+        data.finalAmount is number && data.finalAmount >= 0 && data.finalAmount <= 1000000000 &&
         isOptionalString(data, 'paymentMethod', 0, 32) &&
         isOptionalString(data, 'paymentStatus', 0, 32) &&
         isOptionalId(data, 'sellerId') &&
@@ -455,22 +720,14 @@ service cloud.firestore {
           data.items is list &&
           data.items.size() <= 200 &&
           (data.items.size() == 0 || (
-            data.items[0] is map &&
-            data.items[0].keys().hasOnly([
-              'productId', 'productName', 'quantity', 'unitPrice', 'totalPrice', 'imei'
-            ]) &&
-            isOptionalId(data.items[0], 'productId') &&
-            isOptionalString(data.items[0], 'productName', 0, 160) &&
-            isOptionalString(data.items[0], 'imei', 0, 64) &&
-            isOptionalNonNegativeNumber(data.items[0], 'quantity', 10000000) &&
-            isOptionalNonNegativeNumber(data.items[0], 'unitPrice', 1000000000) &&
-            isOptionalNonNegativeNumber(data.items[0], 'totalPrice', 1000000000)
+            isValidSaleItem(data.items[0]) &&
+            isValidSaleItem(data.items[data.items.size() - 1])
           ))
         )) &&
         (data.get('discount', 0) == null ||
          data.get('discount', 0) == 0 ||
-         (data.get('totalAmount', null) is number && data.discount <= data.totalAmount)) &&
-        (!('finalAmount' in data) || data.finalAmount == null || data.finalAmount >= 0);
+         data.discount <= data.totalAmount) &&
+        hasValidSaleTotals(data);
     }
 
     function isValidProduct(data, shopId) {
@@ -483,7 +740,8 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
-        isOptionalString(data, 'name', 0, 160) &&
+        data.keys().hasAll(['name']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
         isOptionalString(data, 'brand', 0, 80) &&
         isOptionalString(data, 'model', 0, 120) &&
         isOptionalString(data, 'imei', 0, 64) &&
@@ -501,6 +759,14 @@ service cloud.firestore {
         isOptionalString(data, 'notes', 0, 2000);
     }
 
+    // Validate cash closing variance matches countedCash - (openingCash + cashIn - cashOut) within 0.01
+    function hasValidCashClosingVariance(data) {
+      let expected = data.openingCash + data.cashIn - data.cashOut;
+      let diff = data.countedCash - expected;
+      return data.variance >= diff - 0.01 &&
+        data.variance <= diff + 0.01;
+    }
+
     function isValidCashClosing(data, shopId) {
       return hasValidSyncMetadata(data, shopId) &&
         data.keys().hasOnly([
@@ -510,12 +776,16 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
-        isOptionalEpochMs(data, 'closingDate') &&
-        isOptionalNonNegativeNumber(data, 'openingCash', 1000000000) &&
-        isOptionalNonNegativeNumber(data, 'cashIn', 1000000000) &&
-        isOptionalNonNegativeNumber(data, 'cashOut', 1000000000) &&
-        isOptionalNonNegativeNumber(data, 'countedCash', 1000000000) &&
-        isOptionalSignedNumber(data, 'variance', -1000000000, 1000000000) &&
+        data.keys().hasAll([
+          'closingDate', 'openingCash', 'cashIn', 'cashOut', 'countedCash', 'variance'
+        ]) &&
+        isValidEpochMs(data.closingDate) &&
+        data.openingCash is number && data.openingCash >= 0 && data.openingCash <= 1000000000 &&
+        data.cashIn is number && data.cashIn >= 0 && data.cashIn <= 1000000000 &&
+        data.cashOut is number && data.cashOut >= 0 && data.cashOut <= 1000000000 &&
+        data.countedCash is number && data.countedCash >= 0 && data.countedCash <= 1000000000 &&
+        data.variance is number && data.variance >= -1000000000 && data.variance <= 1000000000 &&
+        hasValidCashClosingVariance(data) &&
         isOptionalString(data, 'signedBy', 0, 128) &&
         isOptionalString(data, 'note', 0, 2000) &&
         isOptionalString(data, 'notes', 0, 2000);
@@ -529,7 +799,8 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
-        isOptionalString(data, 'name', 0, 120) &&
+        data.keys().hasAll(['name']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
         isOptionalString(data, 'phone', 0, 40) &&
         isOptionalString(data, 'email', 0, 254) &&
         isOptionalString(data, 'address', 0, 300) &&
@@ -572,9 +843,10 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
+        data.keys().hasAll(['totalCost']) &&
         isOptionalId(data, 'supplierId') &&
         isOptionalString(data, 'supplierName', 0, 120) &&
-        isOptionalNonNegativeNumber(data, 'totalCost', 1000000000) &&
+        data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 1000000000 &&
         isOptionalNonNegativeNumber(data, 'paidAmount', 1000000000) &&
         isOptionalString(data, 'paymentStatus', 0, 32) &&
         isOptionalString(data, 'notes', 0, 2000) &&
@@ -586,7 +858,11 @@ service cloud.firestore {
         isOptionalNonNegativeNumber(data, 'unitCost', 1000000000) &&
         (data.get('paidAmount', 0) == null ||
          data.get('paidAmount', 0) == 0 ||
-         (data.get('totalCost', null) is number && data.paidAmount <= data.totalCost));
+         data.paidAmount <= data.totalCost) &&
+        (!('quantity' in data && data.quantity is number &&
+            'unitCost' in data && data.unitCost is number) ||
+         (data.totalCost >= data.quantity * data.unitCost - 0.01 &&
+          data.totalCost <= data.quantity * data.unitCost + 0.01));
     }
 
     function isValidPayment(data, shopId) {
@@ -598,9 +874,10 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
+        data.keys().hasAll(['amount']) &&
         isOptionalId(data, 'saleId') &&
         isOptionalId(data, 'customerId') &&
-        isOptionalNonNegativeNumber(data, 'amount', 1000000000) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 1000000000 &&
         isOptionalString(data, 'paymentMethod', 0, 32) &&
         isOptionalString(data, 'paymentType', 0, 32) &&
         isOptionalString(data, 'reference', 0, 128) &&
@@ -616,9 +893,10 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
+        data.keys().hasAll(['amount']) &&
         isOptionalString(data, 'title', 0, 160) &&
         isOptionalString(data, 'category', 0, 64) &&
-        isOptionalNonNegativeNumber(data, 'amount', 1000000000) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 1000000000 &&
         isOptionalString(data, 'notes', 0, 2000) &&
         isOptionalEpochMs(data, 'date');
     }
@@ -668,7 +946,8 @@ service cloud.firestore {
           'isDeleted', 'deletedAt', 'lastModifiedBy', 'lastModifiedDevice',
           'eventId', 'operationType', 'entityType', 'entityId', 'deviceId', 'userId'
         ]) &&
-        isOptionalString(data, 'name', 0, 120) &&
+        data.keys().hasAll(['name']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
         isOptionalString(data, 'phone', 0, 40) &&
         isOptionalString(data, 'company', 0, 120) &&
         isOptionalString(data, 'address', 0, 300) &&
@@ -686,64 +965,71 @@ service cloud.firestore {
 
       // Prevent privilege escalation on self-registration:
       // users cannot set isAppOwner: true, privileged roles ('APP_ADMIN', 'OWNER'),
-      // approvedBy, or approved: true (except SHOP_OWNER, who only owns their own shops).
+      // approvedBy, or approved: true (except verified-email Google SHOP_OWNER atomic WriteBatch).
       allow create: if (isOwner(userId) && isValidSelfSignupUser(request.resource.data)) ||
                        (isAppOwner() && isValidUser(request.resource.data));
 
-      // Regular users cannot modify role, isAppOwner, approved, approvedBy, shopId, shopCode, createdAt, email, or phoneNumber.
-      // Global app owners may update only ['role', 'approved', 'approvedBy', 'updatedAt'] (AccessControlActivity).
-      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (
+      // Regular users (approved, with verified email when email claim present) may only update
+      // profile display/contact fields (cannot alter role, requestedRole, isAppOwner, approved,
+      // approvedBy, shopId, shopCode, createdAt, email, or phoneNumber).
+      // One-time atomic activation WriteBatch promotes verified pending SHOP_OWNER profiles.
+      // Global app owners may update only ['role', 'approved', 'approvedBy', 'updatedAt'] and
+      // must always stamp approvedBy == request.auth.uid (AccessControlActivity).
+      allow update: if isAuthenticated() &&
+        isValidUser(request.resource.data) && (
         (isOwner(userId) &&
-         areImmutableFieldsUnchanged([
-           'role', 'isAppOwner', 'approved', 'approvedBy', 'shopId', 'shopCode',
-           'createdAt', 'email', 'phoneNumber'
-         ])) ||
+         hasVerifiedEmailIfPresent() &&
+         resource.data.get('approved', false) == true &&
+         request.resource.data.updatedAt >= resource.data.updatedAt &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['displayName', 'shopName', 'shopNumber', 'shopAddress', 'updatedAt'])) ||
         (isAppOwner() &&
          request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['role', 'approved', 'approvedBy', 'updatedAt']) &&
-         (!('approvedBy' in request.resource.data.diff(resource.data).affectedKeys()) ||
-          request.resource.data.get('approvedBy', '') == request.auth.uid))
+         'approvedBy' in request.resource.data &&
+         request.resource.data.approvedBy == request.auth.uid) ||
+        (request.resource.data.updatedAt >= resource.data.updatedAt &&
+         isValidOwnerActivation(userId))
       );
 
-      // Revoked or pending users (approved == false) cannot delete and re-register as SHOP_OWNER.
-      // Only approved users may delete their own profile (SettingsFragment); app owners may delete any.
-      allow delete: if isAppOwner() || (isOwner(userId) && resource.data.get('approved', false) == true);
+      // Unverified email users and revoked/pending users (approved == false) cannot delete
+      // and re-register to squat or reset requestedRole.
+      // Only approved users with verified email (if email claim present) may delete their own profile;
+      // app owners may delete any.
+      allow delete: if isAppOwner() ||
+        (isOwner(userId) && hasVerifiedEmailIfPresent() && resource.data.get('approved', false) == true);
     }
 
     // Shops (multi-tenant root)
     match /shops/{shopId} {
-      // Safe optional-field access via get() avoids evaluation errors on malformed docs.
-      // Requires approved user profile (or global app owner) so revoked users lose access immediately.
-      allow read: if isAppOwner() || (isApprovedUser() && (
+      // Split get vs list so direct field expressions in list satisfy Firestore's static query analyzer
+      // (e.g. db.collection("shops").whereEqualTo("ownerUid", uid).get()).
+      allow get: if isAppOwner() || (isApprovedUser() && (
         resource.data.get('ownerUid', '') == request.auth.uid ||
         request.auth.uid in resource.data.get('members', [])
       ));
+      allow list: if isAppOwner() || (isApprovedUser() && (
+        resource.data.ownerUid == request.auth.uid ||
+        request.auth.uid in resource.data.members
+      ));
 
       // UserAuthManager commits /users/{uid} and /shops/{shopId} atomically in a WriteBatch
-      // for email and Google SHOP_OWNER signup; bind shop creation strictly to that single
-      // initial profile write (preventing unlimited shops and squatting SHOP_MAIN).
+      // only for verified-email SHOP_OWNER signup (Google) or verified pending activation (email/Google).
+      // Blocks phone-OTP, unverified emails, admin-revoked users, and SHOP_MAIN squatting.
       allow create: if isAuthenticated() &&
         shopId.size() > 0 && shopId.size() <= 128 &&
         isValidShop(request.resource.data) &&
         shopId == 'SHOP_' + request.resource.data.shopCode &&
-        (isAppOwner() || (
-          request.resource.data.ownerUid == request.auth.uid &&
-          shopId != 'SHOP_MAIN' &&
-          !exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('approved', false) == true &&
-          getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'SHOP_OWNER' &&
-          getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('shopId', '') == shopId &&
-          getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('shopCode', '') == request.resource.data.shopCode
-        ));
+        (isAppOwner() || isValidOwnerShopCreate(shopId, request.resource.data));
 
       // Only the approved shop owner (or global app owner) can update the shop document.
+      // Ownership/admin check runs before schema validation to avoid leaking validation feedback.
       // Shop owners cannot reassign ownerUid, shopCode, or createdAt.
-      allow update: if isValidShop(request.resource.data) && (
+      allow update: if (isShopOwner(shopId) || isAppOwner()) &&
+        isValidShop(request.resource.data) &&
+        request.resource.data.updatedAt >= resource.data.updatedAt && (
         isAppOwner() ||
-        (isApprovedUser() &&
-         resource.data.get('ownerUid', '') == request.auth.uid &&
-         areImmutableFieldsUnchanged(['ownerUid', 'shopCode', 'createdAt']))
+        areImmutableFieldsUnchanged(['ownerUid', 'shopCode', 'createdAt'])
       );
 
       // Approved shop owners may delete their own shop (SettingsFragment account deletion); app owners may delete any.
@@ -756,36 +1042,24 @@ service cloud.firestore {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidSale(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if (isShopOwner(shopId) || isAppOwner()) &&
           isValidSale(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate();
+          hasValidUpdatedSyncMetadata();
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
-      // Products: Non-owner members cannot alter purchasePrice (cost basis), soft-delete, or hard-delete
+      // Products: Non-owner members cannot alter purchasePrice, sellingPrice, or soft/hard-delete
       match /products/{productId} {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidProduct(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if shopMember(shopId) &&
           isValidProduct(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
+          hasValidUpdatedSyncMetadata() &&
           (isShopOwner(shopId) || isAppOwner() ||
-           areImmutableFieldsUnchanged(['purchasePrice', 'isDeleted', 'deletedAt']));
+           areImmutableFieldsUnchanged(['purchasePrice', 'sellingPrice', 'isDeleted', 'deletedAt']));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
@@ -794,16 +1068,10 @@ service cloud.firestore {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidCashClosing(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if (isShopOwner(shopId) || isAppOwner()) &&
           isValidCashClosing(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate();
+          hasValidUpdatedSyncMetadata();
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
@@ -812,122 +1080,100 @@ service cloud.firestore {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidCustomer(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if shopMember(shopId) &&
           isValidCustomer(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
+          hasValidUpdatedSyncMetadata() &&
           (isShopOwner(shopId) || isAppOwner() ||
            areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
-      // Repairs
+      // Repairs: Non-owner staff cannot skip to DELIVERED, regress COMPLETED/DELIVERED, or alter DELIVERED fields
       match /repairs/{docId} {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidRepair(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if shopMember(shopId) &&
           isValidRepair(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
-          (isShopOwner(shopId) || isAppOwner() ||
-           areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']));
+          hasValidUpdatedSyncMetadata() &&
+          (isShopOwner(shopId) || isAppOwner() || (
+            areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']) &&
+            isValidStaffRepairTransition()
+          ));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
-      // Purchases
+      // Purchases: Staff can only update their own entries and cannot alter financial/identity fields
       match /purchases/{docId} {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidPurchase(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
-        allow update: if shopMember(shopId) &&
+          hasValidCreatedSyncMetadata(shopId);
+        allow update: if (isShopOwner(shopId) || isAppOwner() ||
+            (shopMember(shopId) && resource.data.get('userId', '') == request.auth.uid)) &&
           isValidPurchase(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
+          hasValidUpdatedSyncMetadata() &&
           (isShopOwner(shopId) || isAppOwner() ||
-           areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']));
+           areImmutableFieldsUnchanged([
+             'totalCost', 'paidAmount', 'quantity', 'unitCost',
+             'paymentStatus', 'supplierId', 'supplierName', 'productName',
+             'purchaseDate', 'purchaseId', 'imei',
+             'isDeleted', 'deletedAt'
+           ]));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
-      // Payments (staff can only update their own entries; owners/admins can update any)
+      // Payments: Staff can only update their own entries and cannot alter financial/linking fields
       match /payments/{docId} {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidPayment(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
-        allow update: if shopMember(shopId) &&
-          (isShopOwner(shopId) || isAppOwner() ||
-           resource.data.get('userId', '') == request.auth.uid) &&
+          hasValidCreatedSyncMetadata(shopId);
+        allow update: if (isShopOwner(shopId) || isAppOwner() ||
+            (shopMember(shopId) && resource.data.get('userId', '') == request.auth.uid)) &&
           isValidPayment(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
+          hasValidUpdatedSyncMetadata() &&
           (isShopOwner(shopId) || isAppOwner() ||
-           areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']));
+           areImmutableFieldsUnchanged([
+             'amount', 'paymentMethod', 'saleId', 'paymentType',
+             'customerId', 'reference', 'paymentDate',
+             'isDeleted', 'deletedAt'
+           ]));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
-      // Expenses (staff can only update their own entries; owners/admins can update any)
+      // Expenses: Staff can only update their own entries and cannot alter amount/title/category/date
       match /expenses/{docId} {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidExpense(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
-        allow update: if shopMember(shopId) &&
-          (isShopOwner(shopId) || isAppOwner() ||
-           resource.data.get('userId', '') == request.auth.uid) &&
+          hasValidCreatedSyncMetadata(shopId);
+        allow update: if (isShopOwner(shopId) || isAppOwner() ||
+            (shopMember(shopId) && resource.data.get('userId', '') == request.auth.uid)) &&
           isValidExpense(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
+          hasValidUpdatedSyncMetadata() &&
           (isShopOwner(shopId) || isAppOwner() ||
-           areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']));
+           areImmutableFieldsUnchanged([
+             'amount', 'title', 'category', 'date', 'isDeleted', 'deletedAt'
+           ]));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
-      // IMEI Assets (non-owner members cannot alter purchasePrice cost basis or soft-delete)
+      // IMEI Assets: Non-owner members cannot alter purchasePrice/sellingPrice, revert SOLD status, or soft-delete
       match /imei_assets/{docId} {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidImeiAsset(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if shopMember(shopId) &&
           isValidImeiAsset(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
-          (isShopOwner(shopId) || isAppOwner() ||
-           areImmutableFieldsUnchanged(['purchasePrice', 'isDeleted', 'deletedAt']));
+          hasValidUpdatedSyncMetadata() &&
+          (isShopOwner(shopId) || isAppOwner() || (
+            areImmutableFieldsUnchanged(['purchasePrice', 'sellingPrice', 'isDeleted', 'deletedAt']) &&
+            isValidStaffImeiTransition()
+          ));
         allow delete: if isShopOwner(shopId) || isAppOwner();
       }
 
@@ -936,16 +1182,10 @@ service cloud.firestore {
         allow read: if shopMember(shopId);
         allow create: if shopMember(shopId) &&
           isValidSupplier(request.resource.data, shopId) &&
-          validCreatedUserId() &&
-          validLastModifiedBy() &&
-          validCreatedSoftDeleteState(shopId);
+          hasValidCreatedSyncMetadata(shopId);
         allow update: if shopMember(shopId) &&
           isValidSupplier(request.resource.data, shopId) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
-          shopIdNotModified() &&
-          userIdNotModified() &&
-          validLastModifiedBy() &&
-          isValidVersionUpdate() &&
+          hasValidUpdatedSyncMetadata() &&
           (isShopOwner(shopId) || isAppOwner() ||
            areImmutableFieldsUnchanged(['isDeleted', 'deletedAt']));
         allow delete: if isShopOwner(shopId) || isAppOwner();
