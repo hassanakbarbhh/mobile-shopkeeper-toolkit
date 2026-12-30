@@ -177,4 +177,52 @@ object AppPreferences {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("bt_printer_address", address).apply()
     }
 
+    fun getAppLanguage(ctx: Context): String {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("app_language_code", "en") ?: "en"
+    }
+
+    fun setAppLanguage(ctx: Context, languageCode: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("app_language_code", languageCode).apply()
+    }
+
+    fun isBackupReminderEnabled(ctx: Context): Boolean {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("backup_reminder_enabled", true)
+    }
+
+    fun setBackupReminderEnabled(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("backup_reminder_enabled", enabled).apply()
+    }
+
+    fun getLastBackupTimestamp(ctx: Context): Long {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_backup_timestamp", 0L)
+    }
+
+    fun setLastBackupTimestamp(ctx: Context, timestampMs: Long) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("last_backup_timestamp", timestampMs).apply()
+    }
+
+    fun isFbrInvoiceEnabled(ctx: Context): Boolean {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("fbr_invoice_enabled", false)
+    }
+
+    fun setFbrInvoiceEnabled(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("fbr_invoice_enabled", enabled).apply()
+    }
+
+    fun getFbrNtn(ctx: Context): String {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fbr_ntn", "") ?: ""
+    }
+
+    fun setFbrNtn(ctx: Context, ntn: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("fbr_ntn", ntn.trim()).apply()
+    }
+
+    fun getFbrPosId(ctx: Context): String {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fbr_pos_id", "") ?: ""
+    }
+
+    fun setFbrPosId(ctx: Context, posId: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("fbr_pos_id", posId.trim()).apply()
+    }
+
 }

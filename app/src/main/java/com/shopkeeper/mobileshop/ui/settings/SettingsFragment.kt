@@ -81,12 +81,16 @@ class SettingsFragment : Fragment() {
     private val binding get() = _binding!!
     private lateinit var repository: ShopRepository
 
+    private var pendingBackupPassphrase: String? = null
+
     private val backupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     val success = DatabaseBackupManager.performBackup(requireContext(), uri)
+                    if (!isAdded) return@launch
                     if (success) {
+                        updateBackupStatusUi()
                         Toast.makeText(requireContext(), "Database backup saved successfully!", Toast.LENGTH_LONG).show()
                     } else {
                         Toast.makeText(requireContext(), "Failed to save backup", Toast.LENGTH_SHORT).show()
@@ -96,15 +100,66 @@ class SettingsFragment : Fragment() {
         }
     }
 
+    private val encryptedBackupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val passphrase = pendingBackupPassphrase
+        pendingBackupPassphrase = null
+        if (result.resultCode == Activity.RESULT_OK && !passphrase.isNullOrEmpty()) {
+            result.data?.data?.let { uri ->
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val success = com.shopkeeper.mobileshop.utils.BackupManager.backupDatabaseEncrypted(requireContext(), uri, passphrase)
+                    withContext(Dispatchers.Main) {
+                        if (!isAdded) return@withContext
+                        if (success) {
+                            updateBackupStatusUi()
+                            Toast.makeText(requireContext(), "Encrypted AES-256 backup saved!", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(requireContext(), "Encrypted backup failed.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private val restoreLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val success = DatabaseBackupManager.performRestore(requireContext(), uri)
-                    if (success) {
-                        Toast.makeText(requireContext(), "Database restored successfully! Please restart the app.", Toast.LENGTH_LONG).show()
-                    } else {
-                        Toast.makeText(requireContext(), "Failed to restore database", Toast.LENGTH_SHORT).show()
+                val isEncrypted = com.shopkeeper.mobileshop.utils.BackupManager.isEncryptedBackup(requireContext(), uri)
+                if (isEncrypted) {
+                    val input = EditText(requireContext()).apply {
+                        hint = "Enter backup passphrase"
+                        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        setPadding(48, 32, 48, 16)
+                    }
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle("Decrypt Backup")
+                        .setMessage("This backup is encrypted with AES-256-GCM. Enter your passphrase:")
+                        .setView(input)
+                        .setPositiveButton("Restore") { _, _ ->
+                            val pass = input.text?.toString().orEmpty()
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                                val ok = com.shopkeeper.mobileshop.utils.BackupManager.restoreDatabaseEncrypted(requireContext(), uri, pass)
+                                withContext(Dispatchers.Main) {
+                                    if (!isAdded) return@withContext
+                                    if (ok) {
+                                        Toast.makeText(requireContext(), "Encrypted database restored! Please restart the app.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(requireContext(), "Wrong passphrase or corrupted backup file.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                } else {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val success = DatabaseBackupManager.performRestore(requireContext(), uri)
+                        if (!isAdded) return@launch
+                        if (success) {
+                            Toast.makeText(requireContext(), "Database restored successfully! Please restart the app.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(requireContext(), "Failed to restore database", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
@@ -129,9 +184,29 @@ class SettingsFragment : Fragment() {
 
         updateCurrencyDisplay()
         updateThemeDisplay()
+        updateLanguageDisplay()
+        updateBackupStatusUi()
 
         binding.btnSelectCurrency.setOnClickListener { showCurrencySelectionDialog() }
         binding.btnSelectTheme.setOnClickListener { showThemePickerDialog() }
+        binding.btnSelectLanguage.setOnClickListener { showLanguagePickerDialog() }
+
+        binding.switchBackupReminder.isChecked = AppPreferences.isBackupReminderEnabled(requireContext())
+        binding.switchBackupReminder.setOnCheckedChangeListener { _, isChecked ->
+            AppPreferences.setBackupReminderEnabled(requireContext(), isChecked)
+            updateBackupStatusUi()
+        }
+
+        binding.switchFbrMode.isChecked = AppPreferences.isFbrInvoiceEnabled(requireContext())
+        binding.switchFbrMode.setOnCheckedChangeListener { _, isChecked ->
+            AppPreferences.setFbrInvoiceEnabled(requireContext(), isChecked)
+            Toast.makeText(
+                requireContext(),
+                if (isChecked) "FBR-ready invoice header enabled." else "FBR invoice header disabled.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        binding.btnFbrConfig.setOnClickListener { showFbrConfigDialog() }
 
         binding.btnSaveProfile.setOnClickListener {
             val name = binding.etShopName.text.toString().trim()
@@ -149,6 +224,35 @@ class SettingsFragment : Fragment() {
                 putExtra(Intent.EXTRA_TITLE, "MobileShop_Backup_$dateStr.db")
             }
             backupLauncher.launch(intent)
+        }
+
+        binding.btnBackupEncrypted.setOnClickListener {
+            val input = EditText(requireContext()).apply {
+                hint = "Passphrase (min 6 chars)"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setPadding(48, 32, 48, 16)
+            }
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Create Encrypted Backup")
+                .setMessage("Choose a passphrase to lock your backup with AES-256-GCM. Keep it safe — it is required to restore!")
+                .setView(input)
+                .setPositiveButton("Choose Location") { _, _ ->
+                    val pass = input.text?.toString().orEmpty()
+                    if (pass.length < 6) {
+                        Toast.makeText(requireContext(), "Passphrase must be at least 6 characters.", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    pendingBackupPassphrase = pass
+                    val dateStr = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, "MobileShop_Encrypted_$dateStr.mskp")
+                    }
+                    encryptedBackupLauncher.launch(intent)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         binding.btnRestoreDatabase.setOnClickListener {
@@ -833,6 +937,72 @@ class SettingsFragment : Fragment() {
 
         runDiagnostic()
         dialog.show()
+    }
+
+    private fun updateLanguageDisplay() {
+        val code = AppPreferences.getAppLanguage(requireContext())
+        binding.tvCurrentLanguage.text = com.shopkeeper.mobileshop.utils.LanguageManager.getDisplayName(code)
+    }
+
+    private fun showLanguagePickerDialog() {
+        val codes = arrayOf(
+            com.shopkeeper.mobileshop.utils.LanguageManager.LANG_ENGLISH,
+            com.shopkeeper.mobileshop.utils.LanguageManager.LANG_URDU
+        )
+        val labels = arrayOf("English", "اردو (Urdu)")
+        val current = AppPreferences.getAppLanguage(requireContext())
+        val checked = codes.indexOf(current).takeIf { it >= 0 } ?: 0
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Select App Language / زبان")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                com.shopkeeper.mobileshop.utils.LanguageManager.setLanguage(requireContext(), codes[which])
+                updateLanguageDisplay()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateBackupStatusUi() {
+        val ctx = context ?: return
+        val days = com.shopkeeper.mobileshop.utils.BackupManager.daysSinceLastBackup(ctx)
+        val overdue = com.shopkeeper.mobileshop.utils.BackupManager.isBackupOverdue(ctx)
+        binding.tvBackupStatus.text = when {
+            days < 0L -> if (overdue) "No local backup yet — recommended weekly (AES-256 encrypted available)." else "Backup your shop database safely (AES-256 encrypted available)."
+            overdue -> "Last backup was $days day(s) ago — weekly backup overdue!"
+            else -> "Last backup: $days day(s) ago (up to date)."
+        }
+    }
+
+    private fun showFbrConfigDialog() {
+        val ctx = requireContext()
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val etNtn = EditText(ctx).apply {
+            hint = "NTN Number (e.g. 1234567-8)"
+            setText(AppPreferences.getFbrNtn(ctx))
+            maxLines = 1
+        }
+        val etPosId = EditText(ctx).apply {
+            hint = "FBR POS ID"
+            setText(AppPreferences.getFbrPosId(ctx))
+            maxLines = 1
+        }
+        container.addView(etNtn)
+        container.addView(etPosId)
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("FBR Digital Invoice Details")
+            .setMessage("Displayed on PDF invoices when FBR-Ready mode is enabled.")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                AppPreferences.setFbrNtn(ctx, etNtn.text?.toString().orEmpty())
+                AppPreferences.setFbrPosId(ctx, etPosId.text?.toString().orEmpty())
+                Toast.makeText(ctx, "FBR invoice settings saved.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun onDestroyView() {

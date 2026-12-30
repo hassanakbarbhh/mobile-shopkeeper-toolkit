@@ -1,0 +1,134 @@
+name: Emulator Smoke Tests & Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "app/src/**"
+      - "app/build.gradle.kts"
+      - ".github/workflows/emulator-test.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-test:
+    name: API 34 Emulator Live Smoke Test & Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | sdkmanager --licenses || true
+
+      - name: Enable KVM Acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm || true
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
+          cache-read-only: false
+
+      - name: Prepare Keystore & Firebase Config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          touch .env .env.example secrets.defaults.properties
+          if [ ! -f "debug.keystore" ]; then
+            if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            else
+              keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+          mkdir -p app
+          if [ ! -f "app/google-services.json" ]; then
+            if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              echo '{"project_info":{"project_number":"762164247372","project_id":"gen-lang-client-0566344564","storage_bucket":"gen-lang-client-0566344564.firebasestorage.app"},"client":[{"client_info":{"mobilesdk_app_id":"1:762164247372:android:8e3f95e351b3e6ed2bede9","android_client_info":{"package_name":"com.shopkeeper.mobileshop"}},"oauth_client":[{"client_id":"762164247372-p8dqul9kt9j4tirrp6927l3idb4sl3ho.apps.googleusercontent.com","client_type":1,"android_info":{"package_name":"com.shopkeeper.mobileshop","certificate_hash":"8ead3d83332a148c38734936778a612bf1c9b7ba"}},{"client_id":"762164247372-k4lhffr6qfk4a9ho6shmdc30fmhjrs61.apps.googleusercontent.com","client_type":3}],"api_key":[{"current_key":"AIzaSyBv5rSbMrM2QwSMeXTE9K18loXJvjgu7zU"}],"services":{"appinvite_service":{"other_platform_oauth_client":[{"client_id":"762164247372-k4lhffr6qfk4a9ho6shmdc30fmhjrs61.apps.googleusercontent.com","client_type":3}]}}}],"configuration_version":"1"}' > app/google-services.json
+            fi
+          fi
+
+      - name: Build Clean R8-Shrunk Release APK
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/*.apk /tmp/app-clean.apk
+          ls -lh /tmp/app-clean.apk
+
+      - name: Boot API 34 Emulator, Install Clean APK & Capture Live Screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -e
+            mkdir -p emulator_artifacts
+            adb logcat -c
+            adb install -r /tmp/app-clean.apk
+
+            echo "==> Launching app via SplashActivity..."
+            adb shell monkey -p com.shopkeeper.mobileshop -c android.intent.category.LAUNCHER 1
+            sleep 4
+            adb exec-out screencap -p > emulator_artifacts/01_signin_screen.png
+
+            echo "==> Dumping UI hierarchy..."
+            adb shell uiautomator dump /sdcard/window_dump.xml || true
+            adb pull /sdcard/window_dump.xml emulator_artifacts/01_signin_ui.xml || true
+
+            echo "==> Tapping Create Account tab..."
+            COORDS=$(python3 -c "import xml.etree.ElementTree as ET, re; t=ET.parse('emulator_artifacts/01_signin_ui.xml'); print(next((' '.join(str((b[0]+b[2])//2 if i==0 else (b[1]+b[3])//2) for i in range(2)) for n in t.iter('node') if n.attrib.get('text','').strip()=='Create Account' for b in [list(map(int, re.findall(r'\d+', n.attrib['bounds'])))]), ''))" || true)
+            if [ -n "$COORDS" ]; then
+              adb shell input tap $COORDS
+              sleep 2
+              adb exec-out screencap -p > emulator_artifacts/02_create_account_owner.png
+              adb shell uiautomator dump /sdcard/window_dump_signup.xml || true
+              adb pull /sdcard/window_dump_signup.xml emulator_artifacts/02_create_account_ui.xml || true
+            fi
+
+            echo "==> Tapping Staff role tab..."
+            STAFF_COORDS=$(python3 -c "import xml.etree.ElementTree as ET, re; t=ET.parse('emulator_artifacts/02_create_account_ui.xml'); print(next((' '.join(str((b[0]+b[2])//2 if i==0 else (b[1]+b[3])//2) for i in range(2)) for n in t.iter('node') if n.attrib.get('text','').strip()=='Staff' for b in [list(map(int, re.findall(r'\d+', n.attrib['bounds'])))]), ''))" || true)
+            if [ -n "$STAFF_COORDS" ]; then
+              adb shell input tap $STAFF_COORDS
+              sleep 1
+              adb exec-out screencap -p > emulator_artifacts/03_create_account_staff.png
+            fi
+
+            echo "==> Capturing logcat & checking for fatal crashes..."
+            adb logcat -d > emulator_artifacts/logcat.txt
+            if grep -qE "FATAL EXCEPTION|AndroidRuntime:.*com\.shopkeeper\.mobileshop" emulator_artifacts/logcat.txt; then
+              echo "ERROR: Crash detected in emulator logcat!"
+              grep -A 25 -E "FATAL EXCEPTION|AndroidRuntime:.*com\.shopkeeper\.mobileshop" emulator_artifacts/logcat.txt | head -n 60
+              exit 1
+            fi
+            echo "SUCCESS: Zero fatal crashes on live API 34 emulator!"
+            ls -lh emulator_artifacts/
+
+      - name: Upload Emulator Screenshots & Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-screenshots-and-logs
+          path: emulator_artifacts/*
+          retention-days: 30

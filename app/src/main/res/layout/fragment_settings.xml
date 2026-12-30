@@ -127,17 +127,71 @@
         <View android:layout_width="match_parent" android:layout_height="1dp"
             android:background="@color/divider" android:layout_marginVertical="18dp"/>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-            android:background="@color/divider" android:layout_marginVertical="18dp"/>
+        <!-- Language & Localization -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="1dp"
+            app:strokeColor="?attr/colorOutlineVariant"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLow">
 
-        <!-- Database Backup Center -->
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Manual Database Export &amp; Restore" android:textStyle="bold"
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="App Language / زبان"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorOnSurface"/>
+
+                    <TextView
+                        android:id="@+id/tvCurrentLanguage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="English"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSelectLanguage"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="Change"/>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="@color/divider" android:layout_marginVertical="16dp"/>
+
+        <!-- Database Backup & Encryption Center -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Database Backup &amp; Encryption"
+            android:textStyle="bold"
             android:textColor="@color/green_900"/>
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <TextView
+            android:id="@+id/tvBackupStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Safely backup your entire shop database to Google Drive or internal storage to prevent data loss."
+            android:text="Backup your shop database safely. Encrypted backups use AES-256-GCM."
             android:textColor="@color/text_secondary"
             android:textSize="12sp"/>
 
@@ -155,28 +209,89 @@
                 android:layout_weight="1"
                 android:layout_marginEnd="4dp"
                 android:backgroundTint="@color/green_800"
-                android:text="Export Database File"
+                android:text="Backup (.db)"
                 android:textSize="11sp"
                 app:icon="@drawable/ic_export"
                 app:iconSize="14dp"/>
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnRestoreDatabase"
+                android:id="@+id/btnBackupEncrypted"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginHorizontal="2dp"
+                android:text="Encrypted"
+                android:textSize="11sp"
+                app:icon="@drawable/ic_lock"
+                app:iconSize="14dp"/>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRestoreDatabase"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="Import &amp; Restore"
+                android:text="Restore"
                 android:textSize="11sp"
                 app:icon="@drawable/ic_import"
                 app:iconSize="14dp"/>
         </LinearLayout>
 
-        <View android:layout_width="match_parent" android:layout_height="1dp"
-            android:background="@color/divider" android:layout_marginVertical="18dp"/>
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchBackupReminder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:checked="true"
+            android:text="Weekly Backup Reminder (every 7 days)"
+            android:textSize="13sp"/>
 
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="@color/divider" android:layout_marginVertical="16dp"/>
+
+        <!-- Optional FBR Digital Invoice Ready Mode -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="FBR Digital Invoice Ready (Optional)"
+            android:textStyle="bold"
+            android:textColor="@color/green_900"/>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Adds NTN and POS ID header fields to PDF invoices for Tier-1 tax-ready receipts."
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="6dp">
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchFbrMode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Enable FBR Invoice Header"
+                android:textSize="13sp"/>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFbrConfig"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="NTN / POS ID"/>
         </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="@color/divider" android:layout_marginVertical="16dp"/>
 
         <!-- Export Center -->
         <com.google.android.material.button.MaterialButton

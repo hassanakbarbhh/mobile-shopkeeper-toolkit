@@ -361,8 +361,10 @@ class NewSaleFragment : Fragment() {
             return
         }
         val method = when (binding.chipGroupPayment.checkedChipId) {
+            R.id.chipJazzCash -> PaymentMethod.JAZZCASH
+            R.id.chipEasypaisa -> PaymentMethod.EASYPAISA
             R.id.chipCard -> PaymentMethod.CARD
-            R.id.chipUpi -> PaymentMethod.UPI
+            R.id.chipUpi -> PaymentMethod.BANK_TRANSFER
             R.id.chipCredit -> PaymentMethod.CREDIT
             else -> PaymentMethod.CASH
         }

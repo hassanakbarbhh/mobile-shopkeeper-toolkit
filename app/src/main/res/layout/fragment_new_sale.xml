@@ -353,6 +353,20 @@
                     android:checked="true"/>
 
                 <com.google.android.material.chip.Chip
+                    android:id="@+id/chipJazzCash"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📱 JazzCash"/>
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipEasypaisa"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📲 Easypaisa"/>
+
+                <com.google.android.material.chip.Chip
                     android:id="@+id/chipCard"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
@@ -364,7 +378,7 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📲 UPI / Transfer"/>
+                    android:text="🏦 Bank / Transfer"/>
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipCredit"

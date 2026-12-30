@@ -64,6 +64,128 @@ class ImeiTrackerFragment : Fragment() {
             clipboard.setPrimaryClip(ClipData.newPlainText("IMEI", imei))
             Toast.makeText(requireContext(), "IMEI copied to clipboard", Toast.LENGTH_SHORT).show()
         }
+
+        binding.btnPrintImeiLabel.setOnClickListener {
+            val imei = binding.tvResultImei.text?.toString().orEmpty()
+            val title = binding.tvDeviceTitle.text?.toString().orEmpty()
+            val pta = binding.tvPtaBadge.text?.toString().orEmpty()
+            if (imei.isNotBlank()) {
+                com.shopkeeper.mobileshop.utils.BarcodeLabelManager.showLabelPreviewDialog(
+                    ctx = requireContext(),
+                    title = title,
+                    code = imei,
+                    subtitle = pta
+                )
+            }
+        }
+
+        binding.btnTradeInBuyback.setOnClickListener {
+            showTradeInDialog(db)
+        }
+    }
+
+    private fun showTradeInDialog(db: AppDatabase) {
+        val ctx = requireContext()
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        fun field(hint: String, inputType: Int = android.text.InputType.TYPE_CLASS_TEXT): android.widget.EditText {
+            return android.widget.EditText(ctx).apply {
+                this.hint = hint
+                this.inputType = inputType
+                maxLines = 1
+            }.also { container.addView(it) }
+        }
+        val etBrand = field("Brand * (e.g. Apple, Samsung)")
+        val etModel = field("Model * (e.g. iPhone 13)")
+        val etImei = field("IMEI (15 digits) *", android.text.InputType.TYPE_CLASS_NUMBER)
+        val etStorage = field("Storage / Color (e.g. 128GB Black)")
+        val etPta = field("PTA Status (Approved / Non-PTA / CPID)").apply { setText("Approved") }
+        val etSellerName = field("Seller Name *")
+        val etSellerPhone = field("Seller Phone", android.text.InputType.TYPE_CLASS_PHONE)
+        val etCnic = field("Seller CNIC / ID Note (optional)")
+        val etBuyPrice = field("Buy-Back Cost *", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val etSellPrice = field("Resale Price *", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+
+        val scroll = android.widget.ScrollView(ctx).apply { addView(container) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Used Phone Trade-In / Buy-Back")
+            .setView(scroll)
+            .setPositiveButton("Save to Stock") { _, _ ->
+                val brand = etBrand.text.toString().trim()
+                val model = etModel.text.toString().trim()
+                val imei = etImei.text.toString().trim()
+                val storage = etStorage.text.toString().trim()
+                val pta = etPta.text.toString().trim().ifEmpty { "Approved" }
+                val sellerName = etSellerName.text.toString().trim()
+                val sellerPhone = etSellerPhone.text.toString().trim()
+                val cnic = etCnic.text.toString().trim()
+                val buyCost = etBuyPrice.text.toString().toDoubleOrNull() ?: -1.0
+                val sellPrice = etSellPrice.text.toString().toDoubleOrNull() ?: -1.0
+
+                if (brand.isEmpty() || model.isEmpty() || imei.length < 10 || sellerName.isEmpty() || buyCost < 0 || sellPrice < 0) {
+                    Toast.makeText(ctx, "Fill Brand, Model, valid IMEI, Seller Name, and valid prices.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val note = buildString {
+                    append("Trade-In from $sellerName")
+                    if (sellerPhone.isNotBlank()) append(" ($sellerPhone)")
+                    if (cnic.isNotBlank()) append(" | CNIC: $cnic")
+                    append(" | PTA: $pta")
+                }
+                val now = System.currentTimeMillis()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val product = com.shopkeeper.mobileshop.data.db.entity.Product(
+                        name = "$brand $model (Used)".trim(),
+                        brand = brand,
+                        model = model,
+                        imei = imei,
+                        barcode = imei,
+                        category = com.shopkeeper.mobileshop.data.db.entity.ProductCategory.SMARTPHONE,
+                        purchasePrice = buyCost,
+                        sellingPrice = sellPrice,
+                        quantity = 1,
+                        storage = storage,
+                        condition = com.shopkeeper.mobileshop.data.db.entity.ProductCondition.USED,
+                        notes = note,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                    val productId = db.productDao().insert(product)
+                    val asset = ImeiAsset(
+                        imei = imei,
+                        productId = productId,
+                        productName = product.name,
+                        brand = brand,
+                        model = model,
+                        storage = storage,
+                        supplierName = "$sellerName (Trade-In)",
+                        purchasePrice = buyCost,
+                        sellingPrice = sellPrice,
+                        currentStatus = ImeiAsset.STATUS_IN_STOCK,
+                        ptaStatus = pta,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                    db.imeiAssetDao().insertAsset(asset)
+                    db.imeiAssetDao().insertLifecycleEvent(
+                        ImeiLifecycleEvent(
+                            imei = imei,
+                            eventType = ImeiLifecycleEvent.EVENT_PURCHASED,
+                            timestamp = now,
+                            title = "Trade-In Buy-Back Recorded",
+                            details = "$note • Cost: ${buyCost.money()}",
+                            referenceId = "TI-$productId"
+                        )
+                    )
+                    Toast.makeText(ctx, "Added $brand $model (IMEI $imei) to stock!", Toast.LENGTH_LONG).show()
+                    binding.etImei.setText(imei)
+                    traceImei(db, imei)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun traceImei(db: AppDatabase, imei: String) {

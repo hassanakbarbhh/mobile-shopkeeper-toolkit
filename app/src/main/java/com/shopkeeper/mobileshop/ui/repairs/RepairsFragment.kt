@@ -229,11 +229,13 @@ class RepairsFragment : Fragment() {
         }
 
         dBinding.btnRepairWhatsApp.setOnClickListener {
-            if (current.customerPhone.isNotBlank()) {
-                val msg = "Assalam-o-Alaikum ${current.customerName}, your ${current.deviceBrand} ${current.deviceModel} repair status is currently: ${current.status.name.replace('_', ' ')}. Est: ${current.estimatedCost.money()}."
-                ExportManager.shareWhatsApp(requireContext(), current.customerPhone, msg)
-            } else {
-                Toast.makeText(requireContext(), "No phone recorded", Toast.LENGTH_SHORT).show()
+            com.shopkeeper.mobileshop.utils.WhatsAppHelper.showRepairTemplateDialog(requireContext(), current)
+        }
+
+        dBinding.btnRepairChecklist.setOnClickListener {
+            showInspectionChecklistDialog(current) { updated ->
+                current = updated
+                renderState()
             }
         }
 
@@ -253,6 +255,78 @@ class RepairsFragment : Fragment() {
         }
 
         dialog.show()
+    }
+
+    private fun showInspectionChecklistDialog(repair: Repair, onUpdated: (Repair) -> Unit) {
+        val items = arrayOf(
+            "Display / Touch OK",
+            "Speaker & Mic OK",
+            "Front & Rear Cameras OK",
+            "Charging Port OK",
+            "Face ID / Fingerprint OK",
+            "Battery / Power Button OK",
+            "Wi-Fi / SIM Network OK",
+            "Frame / Back Glass Intact"
+        )
+        val existingNotes = repair.notes
+        val checked = BooleanArray(items.size) { idx ->
+            existingNotes.contains("[✓] ${items[idx]}")
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Inspection Checklist (#${repair.id})")
+            .setMultiChoiceItems(items, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Save & Warranty PDF") { _, _ ->
+                val checklistSummary = items.indices.joinToString("\n") { idx ->
+                    val mark = if (checked[idx]) "[✓]" else "[ ]"
+                    "$mark ${items[idx]}"
+                }
+                val baseNotes = existingNotes.substringBefore("\n--- CHECKLIST ---").trim()
+                val updatedNotes = buildString {
+                    if (baseNotes.isNotEmpty()) appendLine(baseNotes)
+                    appendLine("--- CHECKLIST ---")
+                    append(checklistSummary)
+                }
+                val updated = repair.copy(notes = updatedNotes, updatedAt = System.currentTimeMillis())
+                viewLifecycleOwner.lifecycleScope.launch {
+                    repository.updateRepair(updated)
+                    onUpdated(updated)
+                    val pdf = com.shopkeeper.mobileshop.utils.PdfInvoiceGenerator.generateWarrantyCardPdf(
+                        requireContext(),
+                        updated,
+                        checklistSummary,
+                        warrantyDays = 30
+                    )
+                    if (pdf != null) {
+                        Toast.makeText(requireContext(), "Warranty PDF saved: ${pdf.name}", Toast.LENGTH_LONG).show()
+                        ExportManager.shareFile(requireContext(), pdf, "application/pdf", "Share Warranty Card")
+                    } else {
+                        Toast.makeText(requireContext(), "Checklist saved!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNeutralButton("Save Only") { _, _ ->
+                val checklistSummary = items.indices.joinToString("\n") { idx ->
+                    val mark = if (checked[idx]) "[✓]" else "[ ]"
+                    "$mark ${items[idx]}"
+                }
+                val baseNotes = existingNotes.substringBefore("\n--- CHECKLIST ---").trim()
+                val updatedNotes = buildString {
+                    if (baseNotes.isNotEmpty()) appendLine(baseNotes)
+                    appendLine("--- CHECKLIST ---")
+                    append(checklistSummary)
+                }
+                val updated = repair.copy(notes = updatedNotes, updatedAt = System.currentTimeMillis())
+                viewLifecycleOwner.lifecycleScope.launch {
+                    repository.updateRepair(updated)
+                    onUpdated(updated)
+                    Toast.makeText(requireContext(), "Inspection checklist saved!", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showUpdateStatusDialog(repair: Repair, onUpdated: (Repair) -> Unit) {

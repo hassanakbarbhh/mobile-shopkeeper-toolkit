@@ -375,6 +375,15 @@
             android:layout_marginTop="16dp">
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRepairChecklist"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="Checklist / PDF"
+                android:textColor="@color/green_800"
+                android:textSize="12sp"/>
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRepairChangeStatus"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"

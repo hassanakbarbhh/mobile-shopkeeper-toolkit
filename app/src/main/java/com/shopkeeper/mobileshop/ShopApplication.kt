@@ -34,6 +34,7 @@ class ShopApplication : Application() {
             AppDatabase.getDatabase(this)
             CurrencyManager.init(this)
             ThemeManager.applyNightMode(this)
+            com.shopkeeper.mobileshop.utils.LanguageManager.applySavedLanguage(this)
         } catch (e: Throwable) {
             Log.e(TAG, "Component initialization error: ${e.message}")
         }

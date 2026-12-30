@@ -42,5 +42,5 @@ data class Sale(
     val invoiceNumber: String get() = String.format(java.util.Locale.US, "INV-%05d", id)
 }
 
-enum class PaymentMethod { CASH, CARD, UPI, BANK_TRANSFER, CREDIT, OTHER }
+enum class PaymentMethod { CASH, CARD, JAZZCASH, EASYPAISA, UPI, BANK_TRANSFER, CREDIT, OTHER }
 enum class PaymentStatus { PAID, PENDING, PARTIAL }

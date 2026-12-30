@@ -185,50 +185,79 @@ class CashClosingFragment : Fragment() {
         val user = UserAuthManager.getCurrentUser(requireContext())
         val signedBy = user?.displayName ?: "Shopkeeper"
 
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Confirm Daily Cash Closing")
-            .setMessage("Expected: ${expectedCash.money()}\nActual Counted: ${actualCash.money()}\nVariance: ${(actualCash - expectedCash).money()}\n\nDo you want to seal and record the register?")
-            .setPositiveButton("Seal Register") { _, _ ->
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val db = AppDatabase.getDatabase(requireContext())
-                    val closing = CashClosing(
-                        closingDate = selectedDate.timeInMillis,
-                        openingCash = openingCash,
-                        cashIn = cashSales + customerPayments,
-                        cashOut = cashExpenses + supplierPayments + cashRefunds,
-                        countedCash = actualCash,
-                        variance = actualCash - expectedCash,
-                        signedBy = signedBy
-                    )
-                    db.cashClosingDao().insert(closing)
-
-                    // Enqueue to Room Outbox for cloud synchronization
-                    val payload = JSONObject().apply {
-                        put("closingDate", closing.closingDate)
-                        put("openingCash", closing.openingCash)
-                        put("cashIn", closing.cashIn)
-                        put("cashOut", closing.cashOut)
-                        put("countedCash", closing.countedCash)
-                        put("variance", closing.variance)
-                        put("signedBy", closing.signedBy)
-                        put("note", binding.etClosingNote.text?.toString().orEmpty())
-                    }.toString()
-
-                    val outboxOp = OutboxOperation(
-                        operationType = OutboxOperation.OP_CASH_CLOSING,
-                        entityType = "CashClosing",
-                        entityId = closing.closingDate.toString(),
-                        payloadJson = payload,
-                        userId = user?.email ?: "UNKNOWN"
-                    )
-                    SyncEngine.enqueueOperation(requireContext(), outboxOp)
-
-                    Toast.makeText(requireContext(), "Daily Cash Register successfully closed and saved!", Toast.LENGTH_LONG).show()
-                    findNavController().navigateUp()
-                }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val db = AppDatabase.getDatabase(requireContext())
+            val startCal = (selectedDate.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            val endCal = (selectedDate.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
+            }
+            val daySales = db.saleDao().getSalesByDateRange(startCal.timeInMillis, endCal.timeInMillis).first()
+                .filter { !it.isDeleted && it.paymentStatus == com.shopkeeper.mobileshop.data.db.entity.PaymentStatus.PAID }
+            val jazzTotal = daySales.filter { it.paymentMethod == PaymentMethod.JAZZCASH }.sumOf { it.finalAmount }
+            val easyTotal = daySales.filter { it.paymentMethod == PaymentMethod.EASYPAISA }.sumOf { it.finalAmount }
+            val cardTotal = daySales.filter { it.paymentMethod == PaymentMethod.CARD }.sumOf { it.finalAmount }
+            val bankTotal = daySales.filter { it.paymentMethod == PaymentMethod.BANK_TRANSFER || it.paymentMethod == PaymentMethod.UPI }.sumOf { it.finalAmount }
+            val digitalSummary = "JazzCash: ${jazzTotal.money()} | Easypaisa: ${easyTotal.money()} | Card: ${cardTotal.money()} | Bank: ${bankTotal.money()}"
+
+            if (_binding == null) return@launch
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Confirm Daily Cash Closing")
+                .setMessage(
+                    "Expected Cash: ${expectedCash.money()}\n" +
+                        "Actual Counted: ${actualCash.money()}\n" +
+                        "Variance: ${(actualCash - expectedCash).money()}\n\n" +
+                        "Digital Wallets / Bank (non-cash):\n" +
+                        "• JazzCash: ${jazzTotal.money()}\n" +
+                        "• Easypaisa: ${easyTotal.money()}\n" +
+                        "• Card: ${cardTotal.money()}\n" +
+                        "• Bank/Transfer: ${bankTotal.money()}\n\n" +
+                        "Do you want to seal and record the register?"
+                )
+                .setPositiveButton("Seal Register") { _, _ ->
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val closing = CashClosing(
+                            closingDate = selectedDate.timeInMillis,
+                            openingCash = openingCash,
+                            cashIn = cashSales + customerPayments,
+                            cashOut = cashExpenses + supplierPayments + cashRefunds,
+                            countedCash = actualCash,
+                            variance = actualCash - expectedCash,
+                            signedBy = signedBy
+                        )
+                        db.cashClosingDao().insert(closing)
+
+                        val userNote = binding.etClosingNote.text?.toString().orEmpty().trim()
+                        val fullNote = if (userNote.isNotEmpty()) "$userNote | $digitalSummary" else digitalSummary
+
+                        val payload = JSONObject().apply {
+                            put("closingDate", closing.closingDate)
+                            put("openingCash", closing.openingCash)
+                            put("cashIn", closing.cashIn)
+                            put("cashOut", closing.cashOut)
+                            put("countedCash", closing.countedCash)
+                            put("variance", closing.variance)
+                            put("signedBy", closing.signedBy)
+                            put("note", fullNote)
+                        }.toString()
+
+                        val outboxOp = OutboxOperation(
+                            operationType = OutboxOperation.OP_CASH_CLOSING,
+                            entityType = "CashClosing",
+                            entityId = closing.closingDate.toString(),
+                            payloadJson = payload,
+                            userId = user?.email ?: "UNKNOWN"
+                        )
+                        SyncEngine.enqueueOperation(requireContext(), outboxOp)
+
+                        Toast.makeText(requireContext(), "Daily Cash Register successfully closed and saved!", Toast.LENGTH_LONG).show()
+                        findNavController().navigateUp()
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
     }
 
     override fun onDestroyView() {

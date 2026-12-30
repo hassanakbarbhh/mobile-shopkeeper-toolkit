@@ -64,8 +64,13 @@ class DuesFragment : Fragment() {
                     if (!phone.isNullOrBlank()) {
                         val received = repository.getReceivedForSale(sale.id)
                         val remaining = (sale.finalAmount - received).coerceAtLeast(0.0)
-                        val msg = "Assalam-o-Alaikum ${sale.customerName}, reminder regarding pending balance of ${remaining.money()} on invoice #${sale.invoiceNumber}."
-                        com.shopkeeper.mobileshop.utils.ExportManager.shareWhatsApp(requireContext(), phone, msg)
+                        com.shopkeeper.mobileshop.utils.WhatsAppHelper.showDueReminderDialog(
+                            requireContext(),
+                            sale.customerName,
+                            phone,
+                            sale.invoiceNumber,
+                            remaining
+                        )
                     } else {
                         Toast.makeText(requireContext(), "No phone number available for ${sale.customerName}", Toast.LENGTH_SHORT).show()
                     }
