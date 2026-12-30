@@ -124,11 +124,13 @@ jobs:
             adb -s emulator-5554 pull /sdcard/window_dump.xml "$out" >/dev/null 2>&1 || true
           }
 
-          echo "==> Creating AVD test_api34 (Pixel 6, API 34 google_apis x86_64)..."
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "==> Creating AVD test_api34 (Pixel 6, API 34 google_apis x86_64) in $ANDROID_AVD_HOME..."
           echo "no" | avdmanager create avd --force -n test_api34 \
             --package "system-images;android-34;google_apis;x86_64" \
             --device "pixel_6"
-          printf 'hw.cpu.ncore=2\n' >> "$HOME/.android/avd/test_api34.avd/config.ini"
+          printf 'hw.cpu.ncore=2\n' >> "$ANDROID_AVD_HOME/test_api34.avd/config.ini"
 
           echo "==> Launching headless emulator..."
           adb start-server
