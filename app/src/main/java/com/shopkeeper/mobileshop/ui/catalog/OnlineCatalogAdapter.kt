@@ -9,6 +9,7 @@ import com.shopkeeper.mobileshop.data.catalog.OnlinePhoneModel
 import com.shopkeeper.mobileshop.databinding.ItemOnlinePhoneBinding
 
 class OnlineCatalogAdapter(
+    private val onModelClick: (OnlinePhoneModel) -> Unit,
     private val onAddToStockClick: (OnlinePhoneModel) -> Unit,
     private val onShareSpecsClick: (OnlinePhoneModel) -> Unit
 ) : ListAdapter<OnlinePhoneModel, OnlineCatalogAdapter.ModelViewHolder>(DiffCallback) {
@@ -25,6 +26,7 @@ class OnlineCatalogAdapter(
             binding.tvCameraBattery.text = "Camera: ${model.camera} • ${model.battery}"
             binding.tvColors.text = "Colors: ${model.colors}"
 
+            binding.root.setOnClickListener { onModelClick(model) }
             binding.btnAddToStock.setOnClickListener { onAddToStockClick(model) }
             binding.btnShareSpecs.setOnClickListener { onShareSpecsClick(model) }
         }

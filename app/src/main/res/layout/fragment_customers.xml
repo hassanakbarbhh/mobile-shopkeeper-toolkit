@@ -5,7 +5,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8FAFC">
+    android:background="?android:attr/colorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -155,7 +155,7 @@
                     android:layout_height="wrap_content"
                     android:text="Tap + Add Customer to create a customer ledger account."
                     android:textSize="13sp"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginTop="4dp"/>
             </LinearLayout>
         </FrameLayout>

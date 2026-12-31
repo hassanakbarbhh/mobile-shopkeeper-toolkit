@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#F8FAFC">
+    android:background="?android:attr/colorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -23,7 +23,7 @@
             app:cardElevation="3dp"
             app:strokeWidth="1dp"
             app:strokeColor="#CBD5E1"
-            app:cardBackgroundColor="@color/white">
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -56,7 +56,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Connected &amp; Synced"
-                            android:textColor="#0F172A"
+                            android:textColor="?attr/colorOnSurface"
                             android:textSize="17sp"
                             android:textStyle="bold"/>
 
@@ -65,7 +65,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="All local Room transactions up to date"
-                            android:textColor="#64748B"
+                            android:textColor="?attr/colorOnSurfaceVariant"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp"/>
                     </LinearLayout>
@@ -116,7 +116,7 @@
                 app:cardElevation="1dp"
                 app:strokeWidth="1dp"
                 app:strokeColor="#EDF2F7"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -128,7 +128,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Uploaded"
-                        android:textColor="#64748B"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="11.5sp"
                         android:textStyle="bold"/>
 
@@ -154,7 +154,7 @@
                 app:cardElevation="1dp"
                 app:strokeWidth="1dp"
                 app:strokeColor="#EDF2F7"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -166,7 +166,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Downloaded"
-                        android:textColor="#64748B"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="11.5sp"
                         android:textStyle="bold"/>
 
@@ -237,7 +237,7 @@
                 app:cardElevation="1dp"
                 app:strokeWidth="1dp"
                 app:strokeColor="#EDF2F7"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -249,7 +249,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Failed / Retries"
-                        android:textColor="#64748B"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="11.5sp"
                         android:textStyle="bold"/>
 
@@ -311,7 +311,7 @@
             app:cardElevation="2dp"
             app:strokeWidth="1dp"
             app:strokeColor="#EDF2F7"
-            app:cardBackgroundColor="@color/white">
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -323,7 +323,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="CONNECTED SHOP DEVICES"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:letterSpacing="0.06"
@@ -355,7 +355,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="This Device (Active Node)"
-                            android:textColor="#0F172A"
+                            android:textColor="?attr/colorOnSurface"
                             android:textSize="13.5sp"
                             android:textStyle="bold"/>
 
@@ -412,7 +412,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Shop Register / Counter"
-                            android:textColor="#0F172A"
+                            android:textColor="?attr/colorOnSurface"
                             android:textSize="13.5sp"
                             android:textStyle="bold"/>
 
@@ -468,7 +468,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Technician Desk / Bench"
-                            android:textColor="#0F172A"
+                            android:textColor="?attr/colorOnSurface"
                             android:textSize="13.5sp"
                             android:textStyle="bold"/>
 
@@ -488,7 +488,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
                         android:text="Standby"
-                        android:textColor="#64748B"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="11sp"
                         android:textStyle="bold"/>
                 </LinearLayout>
@@ -504,7 +504,7 @@
             app:cardElevation="2dp"
             app:strokeWidth="1dp"
             app:strokeColor="#EDF2F7"
-            app:cardBackgroundColor="@color/white">
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -516,7 +516,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="OUTBOX MUTATION LOG"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:letterSpacing="0.06"

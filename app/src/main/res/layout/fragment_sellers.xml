@@ -5,7 +5,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/gray_50">
+    android:background="?android:attr/colorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -90,7 +90,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="No Sellers Registered Yet"
-                android:textColor="@color/gray_800"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="16sp"
                 android:fontFamily="sans-serif-medium"/>
 
@@ -100,7 +100,7 @@
                 android:layout_marginTop="6dp"
                 android:gravity="center"
                 android:text="Tap the + button below to add your salespersons or shop staff."
-                android:textColor="@color/gray_500"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="13sp"/>
         </LinearLayout>
 

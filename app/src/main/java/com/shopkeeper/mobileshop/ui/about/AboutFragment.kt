@@ -96,6 +96,46 @@ class AboutFragment : Fragment() {
                 Toast.makeText(requireContext(), "No email app found on device.", Toast.LENGTH_SHORT).show()
             }
         }
+
+        binding.btnRateApp.setOnClickListener {
+            val pkg = requireContext().packageName
+            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hassanakbarbhh/mobile-shopkeeper-toolkit/releases/latest"))
+            runCatching { startActivity(marketIntent) }
+                .onFailure {
+                    runCatching { startActivity(webIntent) }
+                        .onFailure {
+                            Toast.makeText(requireContext(), "Thank you for supporting Mobile Shopkeeper!", Toast.LENGTH_SHORT).show()
+                        }
+                }
+        }
+
+        binding.btnShareApp.setOnClickListener {
+            val shareText = "Check out Mobile Shopkeeper POS (v${BuildConfig.VERSION_NAME}) — billing, inventory, IMEI tracker, repairs, Urdu UI & cloud backups for mobile shops.\nhttps://github.com/hassanakbarbhh/mobile-shopkeeper-toolkit/releases/latest"
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Mobile Shopkeeper POS")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            runCatching { startActivity(Intent.createChooser(shareIntent, "Share Mobile Shopkeeper")) }
+                .onFailure {
+                    Toast.makeText(requireContext(), "No sharing app found.", Toast.LENGTH_SHORT).show()
+                }
+        }
+
+        binding.btnPrivacyPolicy.setOnClickListener {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Privacy & Data Policy")
+                .setMessage(
+                    "Mobile Shopkeeper is designed for offline-first privacy:\n\n" +
+                    "• Local Database: Sales, inventory, repairs, IMEI records, and customer khata are stored on your device.\n\n" +
+                    "• Cloud Sync & Auth: When signed in with Google, Email, or Phone, authentication and multi-device sync run securely over Firebase with role-based access rules.\n\n" +
+                    "• Encrypted Backups: Optional .mskp backups are locked with AES-256-GCM using your passphrase before leaving the device.\n\n" +
+                    "• No Ad Tracking: Your shop data is never sold to third parties."
+                )
+                .setPositiveButton("Got it", null)
+                .show()
+        }
     }
 
     private fun loadSavedPhoto() {

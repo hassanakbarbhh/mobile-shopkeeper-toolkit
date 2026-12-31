@@ -87,6 +87,7 @@
         <item name="colorOnSurface">@color/gray_900</item>
         <item name="colorSurfaceVariant">#EBF2FF</item>
         <item name="colorOutlineVariant">#D6E2F5</item>
+        <item name="colorSurfaceContainerLowest">@color/white</item>
         <item name="android:colorBackground">#F8FAFC</item>
         <item name="android:statusBarColor">@color/sapphire_900</item>
         <item name="android:navigationBarColor">@color/white</item>
@@ -111,6 +112,7 @@
         <item name="colorOnSurface">#271C10</item>
         <item name="colorSurfaceVariant">#FDF3DF</item>
         <item name="colorOutlineVariant">#EFE0C1</item>
+        <item name="colorSurfaceContainerLowest">@color/white</item>
         <item name="android:colorBackground">#FFFDF7</item>
         <item name="android:statusBarColor">@color/sunset_900</item>
         <item name="android:navigationBarColor">@color/white</item>
@@ -135,6 +137,7 @@
         <item name="colorOnSurface">#1E1B2E</item>
         <item name="colorSurfaceVariant">#F1ECFE</item>
         <item name="colorOutlineVariant">#E0D7F9</item>
+        <item name="colorSurfaceContainerLowest">@color/white</item>
         <item name="android:colorBackground">#FAF8FF</item>
         <item name="android:statusBarColor">@color/violet_900</item>
         <item name="android:navigationBarColor">@color/white</item>
@@ -159,6 +162,7 @@
         <item name="colorOnSurface">@color/slate_900</item>
         <item name="colorSurfaceVariant">@color/slate_100</item>
         <item name="colorOutlineVariant">@color/slate_200</item>
+        <item name="colorSurfaceContainerLowest">@color/white</item>
         <item name="android:colorBackground">#F8FAFC</item>
         <item name="android:statusBarColor">@color/slate_950</item>
         <item name="android:navigationBarColor">@color/white</item>

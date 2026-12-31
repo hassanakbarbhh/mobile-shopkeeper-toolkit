@@ -212,8 +212,54 @@ class SettingsFragment : Fragment() {
             val name = binding.etShopName.text.toString().trim()
             val phone = binding.etShopPhone.text.toString().trim()
             val addr = binding.etShopAddress.text.toString().trim()
+            if (name.isEmpty()) {
+                Toast.makeText(requireContext(), "Please enter your shop name.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             ShopProfile.save(requireContext(), name, phone, addr)
+            (activity as? com.shopkeeper.mobileshop.MainActivity)?.refreshHeader()
             Toast.makeText(requireContext(), "Shop profile saved!", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnAdvancedDataMenu.setOnClickListener {
+            val options = arrayOf(
+                "Create Encrypted Backup (.mskp)",
+                "Create Standard Backup (.db)",
+                "Restore Backup File",
+                "Open Cloud Sync Center",
+                "Check Backup Status"
+            )
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Advanced Data & Backup Options")
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> binding.btnBackupEncrypted.performClick()
+                        1 -> binding.btnBackupDatabase.performClick()
+                        2 -> binding.btnRestoreDatabase.performClick()
+                        3 -> runCatching {
+                            androidx.navigation.fragment.NavHostFragment.findNavController(this)
+                                .navigate(R.id.navigation_sync_center)
+                        }.onFailure {
+                            Toast.makeText(requireContext(), "Cloud Sync Center unavailable in this mode.", Toast.LENGTH_SHORT).show()
+                        }
+                        4 -> {
+                            val overdue = com.shopkeeper.mobileshop.utils.BackupManager.isBackupOverdue(requireContext())
+                            val msg = if (overdue) {
+                                "Your backup is overdue (7+ days since last backup). Create an encrypted backup to protect your shop data."
+                            } else {
+                                "Your backup is up to date."
+                            }
+                            MaterialAlertDialogBuilder(requireContext())
+                                .setTitle("Backup Health")
+                                .setMessage(msg)
+                                .setPositiveButton("Back Up Now") { _, _ -> binding.btnBackupEncrypted.performClick() }
+                                .setNegativeButton("Close", null)
+                                .show()
+                        }
+                    }
+                }
+                .setNegativeButton("Close", null)
+                .show()
         }
 
         binding.btnBackupDatabase.setOnClickListener {

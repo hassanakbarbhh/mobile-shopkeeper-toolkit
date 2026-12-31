@@ -37,7 +37,7 @@
             android:layout_height="130dp"
             app:cardCornerRadius="32dp"
             app:cardElevation="12dp"
-            app:cardBackgroundColor="@color/white">
+            app:cardBackgroundColor="@color/green_950">
 
                 <ImageView
                     android:id="@+id/ivLogo"
@@ -54,16 +54,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
-            android:text="Mobile Inventory"
-            android:textSize="30sp"/>
+            android:text="Mobile"
+            android:textSize="32sp"/>
 
         <TextView
             android:id="@+id/tvTitle2"
             style="@style/SplashTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Toolkit"
-            android:textSize="30sp"
+            android:text="Shopkeeper"
+            android:textSize="32sp"
             android:textColor="@color/green_400"/>
 
         <View

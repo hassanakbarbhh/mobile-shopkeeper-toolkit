@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#F8FAFC">
+    android:background="?android:attr/colorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -142,7 +142,7 @@
                 app:cardCornerRadius="20dp"
                 app:cardElevation="4dp"
                 app:strokeWidth="0dp"
-                app:cardBackgroundColor="@color/white"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                 android:layout_marginBottom="14dp">
 
                 <LinearLayout
@@ -286,7 +286,7 @@
                     app:cardElevation="2dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="#EDF2F7"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                     android:clickable="true"
                     android:focusable="true">
 
@@ -321,7 +321,7 @@
                                 android:layout_marginStart="8dp"
                                 android:text="Stock Value"
                                 android:textSize="12sp"
-                                android:textColor="#64748B"
+                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:textStyle="bold"/>
                         </LinearLayout>
 
@@ -330,7 +330,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="₹0"
-                            android:textColor="#0F172A"
+                            android:textColor="?attr/colorOnSurface"
                             android:textSize="20sp"
                             android:textStyle="bold"
                             android:layout_marginTop="8dp"/>
@@ -357,7 +357,7 @@
                     app:cardElevation="2dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="#EDF2F7"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                     android:clickable="true"
                     android:focusable="true">
 
@@ -392,7 +392,7 @@
                                 android:layout_marginStart="8dp"
                                 android:text="Customer Dues"
                                 android:textSize="12sp"
-                                android:textColor="#64748B"
+                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:textStyle="bold"/>
                         </LinearLayout>
 
@@ -436,7 +436,7 @@
                     app:cardElevation="2dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="#EDF2F7"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                     android:clickable="true"
                     android:focusable="true">
 
@@ -471,7 +471,7 @@
                                 android:layout_marginStart="8dp"
                                 android:text="Active Repairs"
                                 android:textSize="12sp"
-                                android:textColor="#64748B"
+                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:textStyle="bold"/>
                         </LinearLayout>
 
@@ -506,7 +506,7 @@
                     app:cardElevation="2dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="#EDF2F7"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                     android:clickable="true"
                     android:focusable="true">
 
@@ -541,7 +541,7 @@
                                 android:layout_marginStart="8dp"
                                 android:text="Purchases"
                                 android:textSize="12sp"
-                                android:textColor="#64748B"
+                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:textStyle="bold"/>
                         </LinearLayout>
 
@@ -723,7 +723,7 @@
                 android:text="Quick Operations"
                 android:textSize="16sp"
                 android:textStyle="bold"
-                android:textColor="#0F172A"
+                android:textColor="?attr/colorOnSurface"
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="12dp"/>
 
@@ -748,7 +748,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -778,7 +778,7 @@
                                 android:text="Stock Intake"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -793,7 +793,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -823,7 +823,7 @@
                                 android:text="Book Repair"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -838,7 +838,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -868,7 +868,7 @@
                                 android:text="Customers"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -883,7 +883,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -913,7 +913,7 @@
                                 android:text="IMEI Ledger"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -928,7 +928,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -958,7 +958,7 @@
                                 android:text="Analytics"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -973,7 +973,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -1003,7 +1003,7 @@
                                 android:text="Catalog"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -1016,7 +1016,7 @@
                         app:cardElevation="2dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="#EDF2F7"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                         android:clickable="true"
                         android:focusable="true">
 
@@ -1046,7 +1046,7 @@
                                 android:text="Settings"
                                 android:textSize="12sp"
                                 android:textStyle="bold"
-                                android:textColor="#1E293B"
+                                android:textColor="?attr/colorOnSurface"
                                 android:layout_marginTop="8dp"/>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -1068,7 +1068,7 @@
                     android:text="Recent Activity"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    android:textColor="#0F172A"/>
+                    android:textColor="?attr/colorOnSurface"/>
 
                 <TextView
                     android:id="@+id/btnViewAllSales"
@@ -1097,7 +1097,7 @@
                 app:cardElevation="1dp"
                 app:strokeWidth="1dp"
                 app:strokeColor="#EDF2F7"
-                app:cardBackgroundColor="@color/white"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
                 android:visibility="gone">
 
                 <LinearLayout
@@ -1120,7 +1120,7 @@
                         android:text="No sales recorded today yet"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        android:textColor="#475569"
+                        android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_marginTop="8dp"/>
 
                     <TextView

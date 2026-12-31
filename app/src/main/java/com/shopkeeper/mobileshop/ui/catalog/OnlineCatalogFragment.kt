@@ -41,13 +41,12 @@ class OnlineCatalogFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        
-        setupBrandChips()
-        updateList()
+
         val db = AppDatabase.getDatabase(requireContext())
         repository = ShopRepository(db)
 
         adapter = OnlineCatalogAdapter(
+            onModelClick = { model -> showModelDetailsDialog(model) },
             onAddToStockClick = { model -> showAddToStockDialog(model) },
             onShareSpecsClick = { model ->
                 ExportManager.shareWhatsApp(
@@ -72,30 +71,79 @@ class OnlineCatalogFragment : Fragment() {
     }
 
     private fun setupBrandChips() {
-        binding.chipGroupBrands.removeAllViews()
+        val group = _binding?.chipGroupBrands ?: return
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
         val brands = OnlineCatalogRepository.getBrands()
 
         brands.forEachIndexed { index, brand ->
             val chip = Chip(requireContext()).apply {
+                id = View.generateViewId()
                 text = brand
                 isCheckable = true
-                isChecked = index == 0
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) {
-                        selectedBrand = brand
-                        updateList()
-                    }
-                }
+                isChecked = brand.equals(selectedBrand, ignoreCase = true) || (selectedBrand == "All" && index == 0)
             }
-            binding.chipGroupBrands.addView(chip)
+            group.addView(chip)
+        }
+
+        group.setOnCheckedStateChangeListener { chipGroup, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val checkedChip = chipGroup.findViewById<Chip>(checkedId) ?: return@setOnCheckedStateChangeListener
+            selectedBrand = checkedChip.text?.toString().orEmpty().ifBlank { "All" }
+            updateList()
         }
     }
 
     private fun updateList() {
+        val b = _binding ?: return
         val filtered = OnlineCatalogRepository.filter(selectedBrand, searchQuery)
         adapter.submitList(filtered)
-        binding.layoutEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
-        binding.tvCatalogCount.text = "${filtered.size} phone models available online (0 local stock • no price set yet). Tap 'Add to Shop Stock' to import into your inventory."
+        b.layoutEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        b.rvOnlineModels.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+        b.tvCatalogCount.text = if (selectedBrand == "All") {
+            "${filtered.size} phone models ready to import • Tap any phone to view specs or add to stock"
+        } else {
+            "${filtered.size} $selectedBrand models • Tap any phone to view specs or add to stock"
+        }
+    }
+
+    private fun showModelDetailsDialog(model: OnlinePhoneModel) {
+        val ctx = context ?: return
+        val details = buildString {
+            appendLine("Brand: ${model.brand}")
+            appendLine("Model: ${model.modelName}")
+            appendLine()
+            appendLine("Highlights:\n${model.specs}")
+            appendLine()
+            appendLine("Display:\n${model.display}")
+            appendLine()
+            appendLine("RAM: ${model.ramOptions}")
+            appendLine("Storage: ${model.storageOptions}")
+            appendLine()
+            appendLine("Camera:\n${model.camera}")
+            appendLine()
+            appendLine("Battery:\n${model.battery}")
+            appendLine()
+            appendLine("Colors: ${model.colors}")
+            appendLine()
+            append("Status: Reference catalog (0 local stock, no price set yet)")
+        }
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(model.fullName)
+            .setMessage(details)
+            .setPositiveButton("Add to Stock") { _, _ ->
+                showAddToStockDialog(model)
+            }
+            .setNeutralButton("Copy Specs") { _, _ ->
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText(model.fullName, model.toShareableSpecs()))
+                Toast.makeText(ctx, "Copied ${model.fullName} specs!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Share") { _, _ ->
+                ExportManager.shareWhatsApp(ctx, "", model.toShareableSpecs())
+            }
+            .show()
     }
 
     private fun showAddToStockDialog(model: OnlinePhoneModel) {

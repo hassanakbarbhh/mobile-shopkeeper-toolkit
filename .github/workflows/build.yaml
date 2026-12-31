@@ -135,10 +135,10 @@ jobs:
           echo "SUCCESS: Clean APK verified! File: $APK_FILE, Size: ${SIZE_MB} MB"
 
           mkdir -p release_output
-          cp "$APK_FILE" "release_output/MobileShopkeeper-v6.3.0-clean.apk"
-          sha256sum "release_output/MobileShopkeeper-v6.3.0-clean.apk" > "release_output/MobileShopkeeper-v6.3.0-clean.apk.sha256"
+          cp "$APK_FILE" "release_output/MobileShopkeeper-v6.4.0-clean.apk"
+          sha256sum "release_output/MobileShopkeeper-v6.4.0-clean.apk" > "release_output/MobileShopkeeper-v6.4.0-clean.apk.sha256"
 
-          echo "SHA-256 Checksum: $(cat release_output/MobileShopkeeper-v6.3.0-clean.apk.sha256)"
+          echo "SHA-256 Checksum: $(cat release_output/MobileShopkeeper-v6.4.0-clean.apk.sha256)"
 
       - name: Upload Clean APK as Workflow Artifact
         uses: actions/upload-artifact@v4
@@ -176,15 +176,15 @@ jobs:
             exit 0
           fi
           mkdir -p release_output
-          cp "$AAB_FILE" "release_output/MobileShopkeeper-v6.3.0-release.aab"
-          sha256sum "release_output/MobileShopkeeper-v6.3.0-release.aab" > "release_output/MobileShopkeeper-v6.3.0-release.aab.sha256"
+          cp "$AAB_FILE" "release_output/MobileShopkeeper-v6.4.0-release.aab"
+          sha256sum "release_output/MobileShopkeeper-v6.4.0-release.aab" > "release_output/MobileShopkeeper-v6.4.0-release.aab.sha256"
 
       - name: Upload AAB as Workflow Artifact
         if: startsWith(github.ref, 'refs/tags/v6.') || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
           name: MobileShopkeeper-AAB-Release
-          path: release_output/MobileShopkeeper-v6.3.0-release.aab
+          path: release_output/MobileShopkeeper-v6.4.0-release.aab
           if-no-files-found: ignore
           retention-days: 30
           
@@ -193,27 +193,23 @@ jobs:
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.3.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v6.4.{0}', github.run_number) }}
           files: |
             release_output/*
           fail_on_unmatched_files: false
           generate_release_notes: false
-          name: "Mobile Shopkeeper POS v6.3.0 (Build #${{ github.run_number }})"
+          name: "Mobile Shopkeeper POS v6.4.0 (Build #${{ github.run_number }})"
           body: |
-            ### 📱 Mobile Shopkeeper POS — v6.3.0 (Build #${{ github.run_number }})
-            **Highlights:**
-            - **Urdu UI & Language Switcher (`en`/`ur`):** Added `values-ur/strings.xml`, RTL support, and instant in-app language picker in Settings.
-            - **One-Tap Bilingual WhatsApp Templates:** English & Urdu status updates for Repairs (*Received / Waiting Parts / Ready / Delivered*) and Udhaar Due reminders with automatic Pakistan `03xx → 923xx` phone normalization.
-            - **JazzCash / Easypaisa / Bank Wallets:** Added mobile wallet chips in POS checkout and digital wallet breakdown inside Daily Cash Closing.
-            - **Barcode & IMEI Label Printing:** Added `BarcodeLabelManager` (Code128 thermal stickers) with print button directly on traced IMEIs.
-            - **Repair Inspection Checklist & Warranty Card PDF:** 8-point pre/post-repair checklist saved to tickets plus printable PDF Warranty Card.
-            - **Used Phone Trade-In / Buy-Back Flow:** Records seller name, phone, CNIC note, PTA status, cost, and resale price directly into inventory + IMEI lifecycle timeline.
-            - **Monthly Staff Commission Report:** Live per-seller sales count, revenue, commission %, and total payout summary.
-            - **AES-256-GCM Encrypted Backup & Weekly Reminder:** Passphrase-protected `.mskp` backups with auto-detect restore and fixed visibility of the Backup card in Settings.
-            - **Optional FBR Digital Invoice Ready Mode:** Toggle + NTN & POS ID configuration rendered on PDF invoices.
-            - **Automated CI Emulator Testing:** Added API 34 Android emulator smoke test & screenshot capture workflow (`emulator-test.yaml`).
+            ### 📱 Mobile Shopkeeper POS — v6.4.0 (Build #${{ github.run_number }})
+            **Bug Fixes & Material 3 Redesign:**
+            - **Fixed Online Phone Models Crash:** Resolved guaranteed `UninitializedPropertyAccessException` in `OnlineCatalogFragment` (`updateList()` ran before `adapter` init), removed duplicate chip setup, switched to `setOnCheckedStateChangeListener`, and added a full **Phone Specs Dialog** on card tap with **Add to Stock**, **Copy Specs**, and **WhatsApp Share**.
+            - **Fixed 4 Dead Buttons:** Wired `btnAdvancedDataMenu` in Settings (Encrypted Backup, Standard Backup, Restore, Sync Center, Backup Health) and `btnRateApp`, `btnShareApp`, `btnPrivacyPolicy` in About.
+            - **Real Shop Name & Greeting After Login:** `UserAuthManager` now syncs `ShopProfile` from Firestore (`users/{uid}` and `shops/{shopId}`) on Email, Google, and Phone login & Owner signup. Dashboard displays `"Good morning/afternoon/evening, {User Name}"` + real Shop Name, refreshing on resume; saving Shop Profile updates the navigation drawer header immediately.
+            - **Seamless Android 12+ Emerald Splash & Logo:** Removed baked-in white square border from `img_app_logo.webp`, added `values-v31/themes.xml` deep emerald cold-start splash theme (readable white status bar clock), and unified Splash branding to **Mobile Shopkeeper**.
+            - **Material 3 Theme-Aware UI Across 21 Layouts:** Upgraded **136 hardcoded light-mode colors** across Dashboard, Online Catalog, Inventory, POS Billing, Repairs, Sales, Customers, Dues, Purchases, Sellers, IMEI, Cash Closing, Sync Center, and list items to dynamic M3 tokens (`?android:attr/colorBackground`, `?attr/colorSurfaceContainerLowest`, `?attr/colorOnSurface`, `?attr/colorOutlineVariant`) for **Midnight AMOLED Dark** and all 6 themes.
+            - **Password Validation Polish:** Kept the Show Password eye toggle visible during inline empty-password error state.
 
             #### 📦 Download & Install:
-            - **Clean APK Binary:** `MobileShopkeeper-v6.3.0-clean.apk`
+            - **Clean APK Binary:** `MobileShopkeeper-v6.4.0-clean.apk`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

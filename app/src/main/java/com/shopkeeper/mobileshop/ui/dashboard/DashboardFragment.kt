@@ -51,34 +51,42 @@ class DashboardFragment : Fragment() {
         loadDashboardData()
     }
 
-    private fun setupUI() {
-        val user = UserAuthManager.getCurrentUser(requireContext())
-        val mode = AppPreferences.getMode(requireContext()) ?: user?.role ?: AppMode.SHOP_OWNER
+    override fun onResume() {
+        super.onResume()
+        updateHeaderGreeting()
+    }
+
+    private fun updateHeaderGreeting() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val user = UserAuthManager.getCurrentUser(ctx)
+        val mode = AppPreferences.getMode(ctx) ?: user?.role ?: AppMode.SHOP_OWNER
 
         // Dynamic time-based greeting
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val greetingPrefix = when {
-            hour < 12 -> "Good morning"
-            hour < 17 -> "Good afternoon"
-            else -> "Good evening"
-        }
-        val displayName = user?.displayName?.substringBefore("@") ?: "Partner"
-        binding.tvGreeting.text = "$greetingPrefix, $displayName"
+        val greetingPrefix = formatGreetingPrefix(hour)
+        val displayName = resolveDisplayName(user?.displayName, user?.email, mode)
+        b.tvGreeting.text = "$greetingPrefix, $displayName"
 
         // Formatted Date
         val dateFmt = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
-        binding.tvDashboardDate.text = dateFmt.format(Date())
+        b.tvDashboardDate.text = dateFmt.format(Date())
 
         // Shop Name
-        binding.tvShopName.text = ShopProfile.name(requireContext())
+        val shopName = ShopProfile.name(ctx).trim().ifBlank { getString(R.string.app_name) }
+        b.tvShopName.text = shopName
 
         // Role Badge
-        binding.tvModeBadge.text = when (mode) {
-            AppMode.OWNER, AppMode.SHOP_OWNER -> "👑 Shop Owner (Master)"
-            AppMode.SELLER_STAFF -> "💼 Seller / Staff Mode"
-            AppMode.REPAIR_TECH -> "🔧 Repair Tech Mode"
+        b.tvModeBadge.text = when (mode) {
+            AppMode.OWNER, AppMode.SHOP_OWNER -> "👑 Shop Owner"
+            AppMode.SELLER_STAFF -> "💼 Seller / Staff"
+            AppMode.REPAIR_TECH -> "🔧 Repair Tech"
             else -> "👤 ${mode.name.replace('_', ' ')}"
         }
+    }
+
+    private fun setupUI() {
+        updateHeaderGreeting()
 
         // Initialize Outbox Sync Engine
         QueueBasedSyncManager.initialize(requireContext())
@@ -91,18 +99,19 @@ class DashboardFragment : Fragment() {
         // Live observation of Sync State
         viewLifecycleOwner.lifecycleScope.launch {
             SyncEngine.syncState.collectLatest { state ->
+                val pill = _binding?.tvSyncStatus ?: return@collectLatest
                 when (state) {
                     is SyncState.Synced -> {
-                        binding.tvSyncStatus.text = "🟢 Synced"
+                        pill.text = "🟢 Synced"
                     }
                     is SyncState.Pending -> {
-                        binding.tvSyncStatus.text = "🔵 Syncing (${state.pendingCount})"
+                        pill.text = "🔵 Syncing (${state.pendingCount})"
                     }
                     is SyncState.Offline -> {
-                        binding.tvSyncStatus.text = "🟠 Offline (${state.pendingCount})"
+                        pill.text = "🟠 Offline (${state.pendingCount})"
                     }
                     is SyncState.Error -> {
-                        binding.tvSyncStatus.text = "🔴 Error (${state.pendingCount})"
+                        pill.text = "🔴 Error (${state.pendingCount})"
                     }
                 }
             }
@@ -325,5 +334,30 @@ class DashboardFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    companion object {
+        internal fun formatGreetingPrefix(hourOfDay: Int): String = when {
+            hourOfDay < 12 -> "Good morning"
+            hourOfDay < 17 -> "Good afternoon"
+            else -> "Good evening"
+        }
+
+        internal fun resolveDisplayName(
+            displayName: String?,
+            email: String?,
+            mode: AppMode
+        ): String {
+            val fromName = displayName?.trim()?.substringBefore("@")?.trim()
+            if (!fromName.isNullOrBlank()) return fromName
+            val fromEmail = email?.trim()?.substringBefore("@")?.trim()
+            if (!fromEmail.isNullOrBlank()) return fromEmail
+            return when (mode) {
+                AppMode.OWNER, AppMode.SHOP_OWNER -> "Owner"
+                AppMode.SELLER_STAFF -> "Staff"
+                AppMode.REPAIR_TECH -> "Technician"
+                AppMode.BASIC_USER -> "Partner"
+            }
+        }
     }
 }

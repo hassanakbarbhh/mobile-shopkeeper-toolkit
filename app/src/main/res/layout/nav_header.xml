@@ -22,7 +22,7 @@
             app:cardElevation="3dp"
             app:strokeWidth="1.5dp"
             app:strokeColor="#66FFFFFF"
-            app:cardBackgroundColor="@color/white">
+            app:cardBackgroundColor="@color/green_950">
             <ImageView
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"

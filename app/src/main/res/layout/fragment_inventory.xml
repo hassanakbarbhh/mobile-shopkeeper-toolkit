@@ -5,7 +5,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8FAFC">
+    android:background="?android:attr/colorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,8 +22,8 @@
             app:cardCornerRadius="14dp"
             app:cardElevation="0dp"
             app:strokeWidth="1dp"
-            app:strokeColor="#E2E8F0"
-            app:cardBackgroundColor="@color/white">
+            app:strokeColor="?attr/colorOutlineVariant"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -46,7 +46,7 @@
                         android:text="TOTAL ITEMS"
                         android:textSize="10sp"
                         android:textStyle="bold"
-                        android:textColor="#64748B"/>
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
 
                     <TextView
                         android:id="@+id/tvTotalItemsCount"
@@ -55,7 +55,7 @@
                         android:text="0 Products"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        android:textColor="#0F172A"
+                        android:textColor="?attr/colorOnSurface"
                         android:layout_marginTop="2dp"/>
                 </LinearLayout>
 
@@ -71,7 +71,7 @@
                         android:text="STOCK UNITS"
                         android:textSize="10sp"
                         android:textStyle="bold"
-                        android:textColor="#64748B"/>
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
 
                     <TextView
                         android:id="@+id/tvTotalStockUnits"
@@ -96,7 +96,7 @@
                         android:text="STOCK VALUE"
                         android:textSize="10sp"
                         android:textStyle="bold"
-                        android:textColor="#64748B"/>
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
 
                     <TextView
                         android:id="@+id/tvTotalStockValuation"
@@ -105,7 +105,7 @@
                         android:text="Rs. 0"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        android:textColor="#0F172A"
+                        android:textColor="?attr/colorOnSurface"
                         android:layout_marginTop="2dp"/>
                 </LinearLayout>
             </LinearLayout>
@@ -279,7 +279,7 @@
                     android:layout_height="wrap_content"
                     android:text="Tap + Add Product to stock your catalog."
                     android:textSize="13sp"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginTop="4dp"/>
             </LinearLayout>
         </FrameLayout>

@@ -81,6 +81,9 @@ class LockScreenActivity : AppCompatActivity() {
                         if (isFinishing || isDestroyed) return@signInWithGoogle
                         setLoading(false)
                         if (success && user != null) {
+                            if (shopName.isNotBlank()) {
+                                com.shopkeeper.mobileshop.utils.ShopProfile.save(this, shopName, shopNumber, shopAddress)
+                            }
                             persistRememberedEmail(user.email)
                             Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                             onUnlocked(user.role)
@@ -740,6 +743,9 @@ class LockScreenActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@signUp
             setLoading(false)
             if (success && user != null) {
+                if (shopName.isNotBlank()) {
+                    com.shopkeeper.mobileshop.utils.ShopProfile.save(this, shopName, shopNumber, shopAddress)
+                }
                 hideStatusBanner()
                 binding.etRegisterPassword.text?.clear()
                 binding.etRegisterConfirm.text?.clear()

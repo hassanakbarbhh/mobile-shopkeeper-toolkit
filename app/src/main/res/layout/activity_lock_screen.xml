@@ -32,7 +32,7 @@
                 app:cardCornerRadius="18dp"
                 app:cardElevation="4dp"
                 app:strokeWidth="0dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/green_950">
 
                 <ImageView
                     android:layout_width="match_parent"
@@ -413,6 +413,7 @@
                             android:layout_height="wrap_content"
                             android:hint="Password"
                             app:endIconMode="password_toggle"
+                            app:errorIconDrawable="@null"
                             app:startIconDrawable="@drawable/ic_lock"
                             app:boxCornerRadiusTopStart="14dp"
                             app:boxCornerRadiusTopEnd="14dp"

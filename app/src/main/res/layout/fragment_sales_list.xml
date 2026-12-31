@@ -5,7 +5,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8FAFC">
+    android:background="?android:attr/colorBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -23,7 +23,7 @@
             app:cardElevation="2dp"
             app:strokeWidth="1dp"
             app:strokeColor="#EDF2F7"
-            app:cardBackgroundColor="@color/white">
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -48,7 +48,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Sales &amp; Invoices"
-                            android:textColor="#0F172A"
+                            android:textColor="?attr/colorOnSurface"
                             android:textSize="16sp"
                             android:textStyle="bold"/>
 
@@ -190,7 +190,7 @@
                     android:layout_height="wrap_content"
                     android:text="New billing invoices will appear here"
                     android:textSize="13sp"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginTop="4dp"/>
             </LinearLayout>
         </FrameLayout>

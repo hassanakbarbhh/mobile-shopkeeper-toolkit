@@ -222,17 +222,35 @@ class MainActivity : AppCompatActivity() {
         finish()
     }
 
-    private fun configureDrawerForRole(mode: AppMode, isFreshLaunch: Boolean) {
-        val headerView = binding.navView.getHeaderView(0)
-        val tvHeaderRoleBadge = headerView?.findViewById<TextView>(R.id.tvHeaderRoleBadge)
-        val tvHeaderShopName = headerView?.findViewById<TextView>(R.id.tvHeaderShopName)
-        val tvHeaderSubtitle = headerView?.findViewById<TextView>(R.id.tvHeaderSubtitle)
-        val shopName = ShopProfile.name(this).takeIf { it.isNotBlank() } ?: getString(R.string.app_name)
+    fun refreshHeader() {
+        val headerView = binding.navView.getHeaderView(0) ?: return
+        val tvHeaderRoleBadge = headerView.findViewById<TextView>(R.id.tvHeaderRoleBadge)
+        val tvHeaderShopName = headerView.findViewById<TextView>(R.id.tvHeaderShopName)
+        val tvHeaderSubtitle = headerView.findViewById<TextView>(R.id.tvHeaderSubtitle)
+        val shopName = ShopProfile.name(this).trim().takeIf { it.isNotBlank() } ?: getString(R.string.app_name)
         tvHeaderShopName?.text = shopName
         val currentUser = UserAuthManager.getCurrentUser(this)
         if (currentUser != null) {
-            tvHeaderSubtitle?.text = "${currentUser.displayName} • ${currentUser.email}"
+            val cleanName = currentUser.displayName.trim().substringBefore("@")
+            val cleanEmail = currentUser.email.trim()
+            tvHeaderSubtitle?.text = when {
+                cleanName.isNotBlank() && cleanEmail.isNotBlank() && !cleanName.equals(cleanEmail, true) -> "$cleanName • $cleanEmail"
+                cleanName.isNotBlank() -> cleanName
+                cleanEmail.isNotBlank() -> cleanEmail
+                else -> "Mobile Shop & Repair Suite"
+            }
         }
+        tvHeaderRoleBadge?.text = when (activeMode) {
+            AppMode.OWNER -> "👑 App Owner"
+            AppMode.SHOP_OWNER -> "👑 Shop Owner"
+            AppMode.SELLER_STAFF -> "💼 Seller / Staff"
+            AppMode.REPAIR_TECH -> "🔧 Repair Tech"
+            AppMode.BASIC_USER -> "Pending Approval"
+        }
+    }
+
+    private fun configureDrawerForRole(mode: AppMode, isFreshLaunch: Boolean) {
+        refreshHeader()
         val menu = binding.navView.menu
         val bottomMenu = binding.bottomNavigation.menu
 
@@ -246,11 +264,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         when (mode) {
-            AppMode.OWNER, AppMode.SHOP_OWNER -> {
-                tvHeaderRoleBadge?.text = if (mode == AppMode.OWNER) "👑 App Owner" else "👑 Shop Owner (Master)"
-            }
+            AppMode.OWNER, AppMode.SHOP_OWNER -> { /* handled in refreshHeader */ }
             AppMode.SELLER_STAFF -> {
-                tvHeaderRoleBadge?.text = "💼 Seller / Staff Mode"
                 if (isFreshLaunch && navController.currentDestination?.id != R.id.navigation_sales) {
                     val navOpts = NavOptions.Builder()
                         .setPopUpTo(R.id.navigation_dashboard, true)
@@ -320,6 +335,8 @@ class MainActivity : AppCompatActivity() {
         if (resolvedMode != activeMode) {
             activeMode = resolvedMode
             configureDrawerForRole(activeMode, isFreshLaunch = true)
+        } else {
+            refreshHeader()
         }
     }
 

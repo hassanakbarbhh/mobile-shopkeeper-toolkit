@@ -420,6 +420,7 @@ object UserAuthManager {
                                                     shopId = userShopId
                                                 )
                                                 ShopIdentityManager.setShopId(context, userShopId)
+                                                syncShopProfileFromDoc(context, doc, userShopId)
                                                 upsertLocalAccount(context, user)
                                                 saveSession(context, user)
                                                 LoginRateLimiter.reset(context)
@@ -451,6 +452,7 @@ object UserAuthManager {
                                     shopId = userShopId
                                 )
                                 if (userShopId.isNotBlank()) ShopIdentityManager.setShopId(context, userShopId) else ShopIdentityManager.clearShopIdentity(context)
+                                syncShopProfileFromDoc(context, doc, userShopId)
                                 upsertLocalAccount(context, user)
                                 saveSession(context, user)
                                 LoginRateLimiter.reset(context)
@@ -498,6 +500,40 @@ object UserAuthManager {
                 }
         } catch (e: Throwable) {
             onResult(false, "Login failed: ${e.localizedMessage ?: "Authentication error."}", null)
+        }
+    }
+
+    private fun syncShopProfileFromDoc(
+        context: Context,
+        userDoc: com.google.firebase.firestore.DocumentSnapshot,
+        shopId: String
+    ) {
+        val docShopName = userDoc.getString("shopName")?.trim().orEmpty()
+        val docShopNumber = userDoc.getString("shopNumber")?.trim().orEmpty()
+        val docShopAddress = userDoc.getString("shopAddress")?.trim().orEmpty()
+        if (docShopName.isNotBlank()) {
+            ShopProfile.save(context, docShopName, docShopNumber, docShopAddress)
+            return
+        }
+        if (shopId.isBlank() || shopId == "SHOP_MAIN") return
+        val appCtx = context.applicationContext
+        runCatching {
+            FirebaseFirestore.getInstance()
+                .collection("shops")
+                .document(shopId)
+                .get()
+                .addOnSuccessListener { shopDoc ->
+                    if (!shopDoc.exists()) return@addOnSuccessListener
+                    val name = shopDoc.getString("shopName")?.trim().orEmpty()
+                    if (name.isNotBlank()) {
+                        ShopProfile.save(
+                            appCtx,
+                            name,
+                            shopDoc.getString("shopNumber")?.trim().orEmpty(),
+                            shopDoc.getString("shopAddress")?.trim().orEmpty()
+                        )
+                    }
+                }
         }
     }
 
@@ -744,6 +780,7 @@ object UserAuthManager {
                                             shopId = userShopId
                                         )
                                         ShopIdentityManager.setShopId(context, userShopId)
+                                        syncShopProfileFromDoc(context, doc, userShopId)
                                         GoogleAuthManager.saveAuthenticatedUser(context, cleanEmail, user.displayName, photoUrl)
                                         upsertLocalAccount(context, user)
                                         saveSession(context, user)
@@ -774,6 +811,7 @@ object UserAuthManager {
                             shopId = userShopId
                         )
                         if (userShopId.isNotBlank()) ShopIdentityManager.setShopId(context, userShopId) else ShopIdentityManager.clearShopIdentity(context)
+                        syncShopProfileFromDoc(context, doc, userShopId)
                         GoogleAuthManager.saveAuthenticatedUser(context, cleanEmail, user.displayName, photoUrl)
                         upsertLocalAccount(context, user)
                         saveSession(context, user)
@@ -929,6 +967,7 @@ object UserAuthManager {
                         phoneNumber = phoneNumber
                     )
                     if (userShopId.isNotBlank()) ShopIdentityManager.setShopId(context, userShopId) else ShopIdentityManager.clearShopIdentity(context)
+                    syncShopProfileFromDoc(context, doc, userShopId)
                     upsertLocalAccount(context, user)
                     saveSession(context, user)
                     LoginRateLimiter.reset(context)

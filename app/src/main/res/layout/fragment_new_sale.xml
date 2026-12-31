@@ -6,7 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#F8FAFC">
+    android:background="?android:attr/colorBackground">
 
     <!-- Margin Warning Banner -->
     <TextView
@@ -33,7 +33,7 @@
         app:cardElevation="2dp"
         app:strokeWidth="1dp"
         app:strokeColor="#EDF2F7"
-        app:cardBackgroundColor="@color/white">
+        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -54,7 +54,7 @@
                     android:text="Customer"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:letterSpacing="0.04"/>
 
                 <TextView
@@ -63,7 +63,7 @@
                     android:text="Sold By"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:letterSpacing="0.04"/>
             </LinearLayout>
 
@@ -192,7 +192,7 @@
                 android:layout_height="wrap_content"
                 android:text="Search items above or scan product barcode\nto build customer invoice."
                 android:textSize="12.5sp"
-                android:textColor="#64748B"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:gravity="center"
                 android:layout_marginTop="4dp"/>
         </LinearLayout>
@@ -206,7 +206,7 @@
         app:cardElevation="8dp"
         app:strokeWidth="1dp"
         app:strokeColor="#EDF2F7"
-        app:cardBackgroundColor="@color/white">
+        app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -232,7 +232,7 @@
                         android:layout_height="wrap_content"
                         android:text="Subtotal"
                         android:textSize="11.5sp"
-                        android:textColor="#64748B"/>
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
 
                     <TextView
                         android:id="@+id/tvSubtotal"
@@ -241,7 +241,7 @@
                         android:text="₹0"
                         android:textSize="15sp"
                         android:textStyle="bold"
-                        android:textColor="#0F172A"/>
+                        android:textColor="?attr/colorOnSurface"/>
                 </LinearLayout>
 
                 <!-- Discount Input -->
@@ -257,7 +257,7 @@
                         android:layout_height="wrap_content"
                         android:text="Discount (Rs)"
                         android:textSize="11.5sp"
-                        android:textColor="#64748B"/>
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
 
                     <EditText
                         android:id="@+id/etDiscount"
@@ -269,7 +269,7 @@
                         android:hint="0"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        android:textColor="#0F172A"
+                        android:textColor="?attr/colorOnSurface"
                         android:gravity="center"
                         android:paddingHorizontal="6dp"/>
                 </LinearLayout>
@@ -286,7 +286,7 @@
                         android:layout_height="wrap_content"
                         android:text="Tax (Rs)"
                         android:textSize="11.5sp"
-                        android:textColor="#64748B"/>
+                        android:textColor="?attr/colorOnSurfaceVariant"/>
 
                     <EditText
                         android:id="@+id/etTax"
@@ -298,7 +298,7 @@
                         android:hint="0"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        android:textColor="#0F172A"
+                        android:textColor="?attr/colorOnSurface"
                         android:gravity="center"
                         android:paddingHorizontal="6dp"/>
                 </LinearLayout>
@@ -307,7 +307,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#E2E8F0"
+                android:background="?attr/colorOutlineVariant"
                 android:layout_marginVertical="10dp"/>
 
             <!-- Grand Total Row -->
@@ -324,7 +324,7 @@
                     android:text="Net Payable"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    android:textColor="#0F172A"/>
+                    android:textColor="?attr/colorOnSurface"/>
 
                 <TextView
                     android:id="@+id/tvTotal"
@@ -425,7 +425,7 @@
                         android:hint="0"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        android:textColor="#0F172A"
+                        android:textColor="?attr/colorOnSurface"
                         android:gravity="center"
                         android:paddingHorizontal="8dp"/>
                 </LinearLayout>

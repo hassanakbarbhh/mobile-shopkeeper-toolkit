@@ -6,11 +6,15 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="16dp"
-    android:layout_marginVertical="8dp"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="2dp"
+    android:layout_marginVertical="6dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="1dp"
+    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
     app:strokeWidth="1dp"
-    app:strokeColor="@color/gray_200">
+    app:strokeColor="?attr/colorOutlineVariant">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -18,7 +22,7 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <!-- Header Row: Brand badge & Online Only Status Badge -->
+        <!-- Header Row: Brand badge & compact Online badge -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -31,8 +35,8 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_badge_blue"
                 android:paddingHorizontal="10dp"
-                android:paddingVertical="3dp"
-                android:textColor="@color/blue_500"
+                android:paddingVertical="4dp"
+                android:textColor="@color/blue_700"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 tools:text="Apple" />
@@ -42,15 +46,15 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
-            <!-- Online Only Badge -->
+            <!-- Compact Status Badge -->
             <TextView
                 android:id="@+id/tvOnlineStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_badge_amber"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="3dp"
-                android:text="Online Model • 0 Stock • No Price"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="Catalog • 0 Stock"
                 android:textColor="@color/amber_700"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -61,9 +65,9 @@
             android:id="@+id/tvModelName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:fontFamily="sans-serif-bold"
-            android:textColor="@color/gray_900"
+            android:layout_marginTop="10dp"
+            android:textStyle="bold"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="17sp"
             tools:text="iPhone 16 Pro Max" />
 
@@ -73,15 +77,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textColor="@color/gray_700"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="13sp"
             tools:text="Apple A18 Pro (3nm), Camera Control button, Grade 5 Titanium frame" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginVertical="10dp"
-            android:background="@color/gray_100" />
+            android:layout_marginVertical="12dp"
+            android:background="?attr/colorOutlineVariant" />
 
         <!-- Detailed Specifications Grid -->
         <LinearLayout
@@ -94,46 +98,46 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:drawableStart="@drawable/ic_online_phone"
-                android:drawablePadding="6dp"
-                android:textColor="@color/gray_600"
+                android:drawablePadding="8dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp"
-                app:drawableTint="@color/gray_500"
+                app:drawableTint="?attr/colorPrimary"
                 tools:text="Display: 6.9 inch Super Retina XDR OLED, 120Hz ProMotion" />
 
             <TextView
                 android:id="@+id/tvMemory"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:drawableStart="@drawable/ic_inventory"
-                android:drawablePadding="6dp"
-                android:textColor="@color/gray_600"
+                android:drawablePadding="8dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp"
-                app:drawableTint="@color/gray_500"
+                app:drawableTint="?attr/colorPrimary"
                 tools:text="Variants: 8GB RAM • 256GB / 512GB / 1TB" />
 
             <TextView
                 android:id="@+id/tvCameraBattery"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:drawableStart="@drawable/ic_dashboard"
-                android:drawablePadding="6dp"
-                android:textColor="@color/gray_600"
+                android:drawablePadding="8dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp"
-                app:drawableTint="@color/gray_500"
+                app:drawableTint="?attr/colorPrimary"
                 tools:text="Camera: 48MP Fusion + 48MP UW + 12MP 5x • 4685 mAh" />
 
             <TextView
                 android:id="@+id/tvColors"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:drawableStart="@drawable/ic_storefront"
-                android:drawablePadding="6dp"
-                android:textColor="@color/gray_500"
+                android:drawablePadding="8dp"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="12sp"
-                app:drawableTint="@color/gray_500"
+                app:drawableTint="?attr/colorPrimary"
                 tools:text="Colors: Desert Titanium, Natural Titanium, Black" />
         </LinearLayout>
 
@@ -148,30 +152,30 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAddToStock"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="Add to Shop Stock"
-                android:textSize="12sp"
+                android:text="Add to Stock"
+                android:textSize="13sp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
                 app:icon="@drawable/ic_add"
                 app:iconSize="16dp"
-                android:backgroundTint="@color/green_600"
-                app:cornerRadius="10dp" />
+                app:cornerRadius="14dp" />
 
             <!-- Share Specs / WhatsApp -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnShareSpecs"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
-                android:text="Share Specs"
-                android:textColor="@color/green_700"
-                android:textSize="12sp"
+                android:text="Share"
+                android:textSize="13sp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
                 app:icon="@drawable/ic_whatsapp"
-                app:iconTint="@color/green_700"
                 app:iconSize="16dp"
-                app:strokeColor="@color/green_600"
-                app:cornerRadius="10dp" />
+                app:cornerRadius="14dp" />
         </LinearLayout>
 
     </LinearLayout>

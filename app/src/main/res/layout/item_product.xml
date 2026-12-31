@@ -9,7 +9,7 @@
     app:cardElevation="2dp"
     app:strokeWidth="1dp"
     app:strokeColor="#EDF2F7"
-    app:cardBackgroundColor="@color/white">
+    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -49,7 +49,7 @@
                 android:text="iPhone 15 Pro"
                 android:textSize="15.5sp"
                 android:textStyle="bold"
-                android:textColor="#0F172A"
+                android:textColor="?attr/colorOnSurface"
                 android:maxLines="1"
                 android:ellipsize="end"/>
 
@@ -59,7 +59,7 @@
                 android:layout_height="wrap_content"
                 android:text="Apple • SMARTPHONES"
                 android:textSize="12sp"
-                android:textColor="#64748B"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:layout_marginTop="1dp"/>
 
             <TextView
@@ -95,7 +95,7 @@
                     android:text="Stock: 5"
                     android:textSize="12sp"
                     android:layout_marginStart="10dp"
-                    android:textColor="#475569"/>
+                    android:textColor="?attr/colorOnSurfaceVariant"/>
             </LinearLayout>
         </LinearLayout>
 

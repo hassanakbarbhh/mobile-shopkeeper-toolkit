@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MobileShop.Splash" parent="Theme.MobileShop">
+        <item name="android:windowBackground">@drawable/bg_gradient_green</item>
+        <item name="android:statusBarColor">@color/green_950</item>
+        <item name="android:navigationBarColor">@color/green_950</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/green_950</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/green_950</item>
+    </style>
+</resources>

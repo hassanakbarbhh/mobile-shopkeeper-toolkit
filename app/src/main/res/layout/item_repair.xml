@@ -9,7 +9,7 @@
     app:cardElevation="2dp"
     app:strokeWidth="1dp"
     app:strokeColor="#EDF2F7"
-    app:cardBackgroundColor="@color/white">
+    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -52,7 +52,7 @@
                     android:text="Samsung S23 Ultra"
                     android:textStyle="bold"
                     android:textSize="15.5sp"
-                    android:textColor="#0F172A"
+                    android:textColor="?attr/colorOnSurface"
                     android:maxLines="1"
                     android:ellipsize="end"/>
 
@@ -62,7 +62,7 @@
                     android:layout_height="wrap_content"
                     android:text="Ali Khan • 0300-1234567"
                     android:textSize="12sp"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginTop="1dp"/>
             </LinearLayout>
 
@@ -77,7 +77,7 @@
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_pill_white_10"
                 android:backgroundTint="#F1F5F9"
-                android:textColor="#475569"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 android:visibility="gone"/>
 
             <TextView
@@ -109,7 +109,7 @@
                 android:text="Issue: "
                 android:textSize="12.5sp"
                 android:textStyle="bold"
-                android:textColor="#475569"/>
+                android:textColor="?attr/colorOnSurfaceVariant"/>
 
             <TextView
                 android:id="@+id/tvIssue"
@@ -118,7 +118,7 @@
                 android:layout_weight="1"
                 android:text="Display cracked, touch not responding on top half"
                 android:textSize="12.5sp"
-                android:textColor="#1E293B"
+                android:textColor="?attr/colorOnSurface"
                 android:maxLines="2"
                 android:ellipsize="end"/>
         </LinearLayout>
@@ -143,7 +143,7 @@
                     android:layout_height="wrap_content"
                     android:text="Received: 24 Sep"
                     android:textSize="11.5sp"
-                    android:textColor="#64748B"/>
+                    android:textColor="?attr/colorOnSurfaceVariant"/>
 
                 <TextView
                     android:id="@+id/tvCost"

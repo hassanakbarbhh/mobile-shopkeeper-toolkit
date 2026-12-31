@@ -33,7 +33,7 @@
                     android:layout_height="120dp"
                     app:cardCornerRadius="60dp"
                     app:cardElevation="8dp"
-                    app:cardBackgroundColor="@color/white">
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest">
 
                     <ImageView
                         android:id="@+id/ivHassanProfile"
