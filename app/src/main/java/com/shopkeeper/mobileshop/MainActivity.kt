@@ -274,7 +274,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             AppMode.REPAIR_TECH -> {
-                tvHeaderRoleBadge?.text = "🔧 Repair Technician Mode"
                 if (isFreshLaunch && navController.currentDestination?.id != R.id.navigation_repairs) {
                     val navOpts = NavOptions.Builder()
                         .setPopUpTo(R.id.navigation_dashboard, true)
@@ -282,9 +281,7 @@ class MainActivity : AppCompatActivity() {
                     navController.navigate(R.id.navigation_repairs, null, navOpts)
                 }
             }
-            AppMode.BASIC_USER -> {
-                tvHeaderRoleBadge?.text = "Pending Approval"
-            }
+            AppMode.BASIC_USER -> { /* handled in refreshHeader */ }
         }
         invalidateOptionsMenu()
     }
