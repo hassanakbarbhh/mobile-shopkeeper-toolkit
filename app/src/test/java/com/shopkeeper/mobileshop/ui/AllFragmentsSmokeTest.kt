@@ -123,7 +123,10 @@ class AllFragmentsSmokeTest {
                 hostFragment(frag)
                 assertNotNull("$name view should be created", frag.view)
             } catch (t: Throwable) {
-                failures.add("$name crashed: ${t.javaClass.simpleName}: ${t.message}")
+                val msg = "$name crashed: ${t.javaClass.simpleName}: ${t.message}"
+                println("FRAGMENT_FAIL: $msg")
+                t.printStackTrace()
+                failures.add(msg)
             }
         }
         assertTrue(
