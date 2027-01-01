@@ -63,7 +63,8 @@ object DirectPrintHelper {
                     cancellationSignal: CancellationSignal?,
                     callback: WriteResultCallback
                 ) {
-                    pdfDocument = PdfDocument()
+                    val doc = PdfDocument()
+                    pdfDocument = doc
 
                     try {
                         val mediaSize = PrintAttributes.MediaSize.ISO_A4
@@ -71,11 +72,11 @@ object DirectPrintHelper {
                         val pageHeight = mediaSize.heightMils * 72 / 1000
 
                         val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-                        val page = pdfDocument!!.startPage(pageInfo)
+                        val page = doc.startPage(pageInfo)
 
                         if (cancellationSignal?.isCanceled == true) {
                             callback.onWriteCancelled()
-                            pdfDocument?.close()
+                            doc.close()
                             return
                         }
 
@@ -93,10 +94,10 @@ object DirectPrintHelper {
                         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
                         canvas.drawBitmap(bitmap, null, destRect, paint)
 
-                        pdfDocument!!.finishPage(page)
+                        doc.finishPage(page)
 
                         FileOutputStream(destination.fileDescriptor).use { out ->
-                            pdfDocument!!.writeTo(out)
+                            doc.writeTo(out)
                         }
 
                         callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))

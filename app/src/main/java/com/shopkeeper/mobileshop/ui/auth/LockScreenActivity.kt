@@ -55,8 +55,9 @@ class LockScreenActivity : AppCompatActivity() {
             val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
             try {
                 val account = task.getResult(ApiException::class.java)
-                if (account != null && !account.email.isNullOrBlank()) {
-                    val email = account.email!!.trim().lowercase()
+                val rawEmail = account?.email?.trim()?.lowercase()
+                if (account != null && !rawEmail.isNullOrBlank()) {
+                    val email = rawEmail
                     val name = account.displayName ?: email.substringBefore("@")
                     val photoUrl = account.photoUrl?.toString()
 

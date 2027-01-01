@@ -225,4 +225,35 @@ object AppPreferences {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("fbr_pos_id", posId.trim()).apply()
     }
 
+    fun getGoogleDriveBackupUri(ctx: Context): String {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("gdrive_backup_uri", "") ?: ""
+    }
+
+    fun setGoogleDriveBackupUri(ctx: Context, uri: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("gdrive_backup_uri", uri).apply()
+    }
+
+    fun getGoogleDriveBackupName(ctx: Context): String {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("gdrive_backup_name", "") ?: ""
+    }
+
+    fun setGoogleDriveBackupName(ctx: Context, name: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("gdrive_backup_name", name).apply()
+    }
+
+    fun getGoogleDriveLastSyncTimestamp(ctx: Context): Long {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("gdrive_last_sync_ts", 0L)
+    }
+
+    fun setGoogleDriveLastSyncTimestamp(ctx: Context, timestampMs: Long) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("gdrive_last_sync_ts", timestampMs).apply()
+    }
+
+    fun clearGoogleDriveBackupLink(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove("gdrive_backup_uri")
+            .remove("gdrive_backup_name")
+            .apply()
+    }
+
 }

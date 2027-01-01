@@ -82,12 +82,50 @@ class SettingsFragment : Fragment() {
     private lateinit var repository: ShopRepository
 
     private var pendingBackupPassphrase: String? = null
+    private var pendingGDrivePassphrase: String? = null
+
+    private val gdriveCreateLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val passphrase = pendingGDrivePassphrase
+        pendingGDrivePassphrase = null
+        if (result.resultCode == Activity.RESULT_OK && !passphrase.isNullOrEmpty()) {
+            val data = result.data
+            val uri = data?.data ?: return@registerForActivityResult
+            val ctx = context ?: return@registerForActivityResult
+            val appCtx = ctx.applicationContext
+            val resultFlags = data.flags
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                val fileName = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.persistDriveUri(appCtx, uri, resultFlags)
+                val success = com.shopkeeper.mobileshop.utils.BackupManager.backupDatabaseEncrypted(appCtx, uri, passphrase)
+                if (success) {
+                    AppPreferences.setGoogleDriveLastSyncTimestamp(appCtx, System.currentTimeMillis())
+                }
+                withContext(Dispatchers.Main) {
+                    if (!isAdded) return@withContext
+                    updateBackupStatusUi()
+                    if (success) {
+                        Toast.makeText(requireContext(), "Synced encrypted backup to Drive: $fileName", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(requireContext(), "Google Drive backup failed. Please try selecting your Drive folder again.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private val gdriveRestoreLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri ->
+                handleRestoreUri(uri)
+            }
+        }
+    }
 
     private val backupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
+                val appCtx = context?.applicationContext ?: return@let
                 viewLifecycleOwner.lifecycleScope.launch {
-                    val success = DatabaseBackupManager.performBackup(requireContext(), uri)
+                    val success = DatabaseBackupManager.performBackup(appCtx, uri)
                     if (!isAdded) return@launch
                     if (success) {
                         updateBackupStatusUi()
@@ -105,8 +143,9 @@ class SettingsFragment : Fragment() {
         pendingBackupPassphrase = null
         if (result.resultCode == Activity.RESULT_OK && !passphrase.isNullOrEmpty()) {
             result.data?.data?.let { uri ->
+                val appCtx = context?.applicationContext ?: return@let
                 viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    val success = com.shopkeeper.mobileshop.utils.BackupManager.backupDatabaseEncrypted(requireContext(), uri, passphrase)
+                    val success = com.shopkeeper.mobileshop.utils.BackupManager.backupDatabaseEncrypted(appCtx, uri, passphrase)
                     withContext(Dispatchers.Main) {
                         if (!isAdded) return@withContext
                         if (success) {
@@ -124,7 +163,18 @@ class SettingsFragment : Fragment() {
     private val restoreLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
-                val isEncrypted = com.shopkeeper.mobileshop.utils.BackupManager.isEncryptedBackup(requireContext(), uri)
+                handleRestoreUri(uri)
+            }
+        }
+    }
+
+    private fun handleRestoreUri(uri: android.net.Uri) {
+        val ctx = context ?: return
+        val appCtx = ctx.applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val isEncrypted = com.shopkeeper.mobileshop.utils.BackupManager.isEncryptedBackup(appCtx, uri)
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
                 if (isEncrypted) {
                     val input = EditText(requireContext()).apply {
                         hint = "Enter backup passphrase"
@@ -138,7 +188,7 @@ class SettingsFragment : Fragment() {
                         .setPositiveButton("Restore") { _, _ ->
                             val pass = input.text?.toString().orEmpty()
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                                val ok = com.shopkeeper.mobileshop.utils.BackupManager.restoreDatabaseEncrypted(requireContext(), uri, pass)
+                                val ok = com.shopkeeper.mobileshop.utils.BackupManager.restoreDatabaseEncrypted(appCtx, uri, pass)
                                 withContext(Dispatchers.Main) {
                                     if (!isAdded) return@withContext
                                     if (ok) {
@@ -153,7 +203,7 @@ class SettingsFragment : Fragment() {
                         .show()
                 } else {
                     viewLifecycleOwner.lifecycleScope.launch {
-                        val success = DatabaseBackupManager.performRestore(requireContext(), uri)
+                        val success = DatabaseBackupManager.performRestore(appCtx, uri)
                         if (!isAdded) return@launch
                         if (success) {
                             Toast.makeText(requireContext(), "Database restored successfully! Please restart the app.", Toast.LENGTH_LONG).show()
@@ -223,6 +273,7 @@ class SettingsFragment : Fragment() {
 
         binding.btnAdvancedDataMenu.setOnClickListener {
             val options = arrayOf(
+                "Sync with Your Google Drive (.mskp)",
                 "Create Encrypted Backup (.mskp)",
                 "Create Standard Backup (.db)",
                 "Restore Backup File",
@@ -233,16 +284,17 @@ class SettingsFragment : Fragment() {
                 .setTitle("Advanced Data & Backup Options")
                 .setItems(options) { _, which ->
                     when (which) {
-                        0 -> binding.btnBackupEncrypted.performClick()
-                        1 -> binding.btnBackupDatabase.performClick()
-                        2 -> binding.btnRestoreDatabase.performClick()
-                        3 -> runCatching {
+                        0 -> showGoogleDriveSyncDialog()
+                        1 -> binding.btnBackupEncrypted.performClick()
+                        2 -> binding.btnBackupDatabase.performClick()
+                        3 -> binding.btnRestoreDatabase.performClick()
+                        4 -> runCatching {
                             androidx.navigation.fragment.NavHostFragment.findNavController(this)
                                 .navigate(R.id.navigation_sync_center)
                         }.onFailure {
                             Toast.makeText(requireContext(), "Cloud Sync Center unavailable in this mode.", Toast.LENGTH_SHORT).show()
                         }
-                        4 -> {
+                        5 -> {
                             val overdue = com.shopkeeper.mobileshop.utils.BackupManager.isBackupOverdue(requireContext())
                             val msg = if (overdue) {
                                 "Your backup is overdue (7+ days since last backup). Create an encrypted backup to protect your shop data."
@@ -269,7 +321,9 @@ class SettingsFragment : Fragment() {
                 type = "application/octet-stream"
                 putExtra(Intent.EXTRA_TITLE, "MobileShop_Backup_$dateStr.db")
             }
-            backupLauncher.launch(intent)
+            runCatching { backupLauncher.launch(intent) }.onFailure {
+                Toast.makeText(requireContext(), "No file picker app available on this device.", Toast.LENGTH_SHORT).show()
+            }
         }
 
         binding.btnBackupEncrypted.setOnClickListener {
@@ -295,7 +349,10 @@ class SettingsFragment : Fragment() {
                         type = "application/octet-stream"
                         putExtra(Intent.EXTRA_TITLE, "MobileShop_Encrypted_$dateStr.mskp")
                     }
-                    encryptedBackupLauncher.launch(intent)
+                    runCatching { encryptedBackupLauncher.launch(intent) }.onFailure {
+                        pendingBackupPassphrase = null
+                        Toast.makeText(requireContext(), "No file picker app available on this device.", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -306,7 +363,58 @@ class SettingsFragment : Fragment() {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
             }
-            restoreLauncher.launch(intent)
+            runCatching { restoreLauncher.launch(intent) }.onFailure {
+                Toast.makeText(requireContext(), "No file picker app available on this device.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnSyncGoogleDrive.setOnClickListener {
+            showGoogleDriveSyncDialog()
+        }
+
+        binding.btnRestoreGoogleDrive.setOnClickListener {
+            val ctx = requireContext()
+            val linkedUriStr = AppPreferences.getGoogleDriveBackupUri(ctx)
+            val linkedName = AppPreferences.getGoogleDriveBackupName(ctx)
+            if (linkedUriStr.isNotBlank()) {
+                val options = arrayOf(
+                    "Restore linked file ($linkedName)",
+                    "Browse Google Drive / Files..."
+                )
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle("Restore from Google Drive")
+                    .setItems(options) { _, which ->
+                        if (which == 0) {
+                            handleRestoreUri(android.net.Uri.parse(linkedUriStr))
+                        } else {
+                            val intent = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.buildOpenDriveBackupIntent(ctx)
+                            runCatching { gdriveRestoreLauncher.launch(intent) }.onFailure {
+                                Toast.makeText(ctx, "Could not open Google Drive picker.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                val intent = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.buildOpenDriveBackupIntent(ctx)
+                runCatching { gdriveRestoreLauncher.launch(intent) }.onFailure {
+                    Toast.makeText(ctx, "Could not open Google Drive picker.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        binding.btnUnlinkGoogleDrive.setOnClickListener {
+            val ctx = requireContext()
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle("Change Google Drive Backup File")
+                .setMessage("Unlink the current Google Drive file so you can choose a new folder or account in Google Drive? Your existing file in Drive will NOT be deleted.")
+                .setPositiveButton("Unlink & Choose New") { _, _ ->
+                    AppPreferences.clearGoogleDriveBackupLink(ctx)
+                    updateBackupStatusUi()
+                    showGoogleDriveSyncDialog()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         // Export Center Click Listeners with CSV & PDF Options
@@ -1009,14 +1117,96 @@ class SettingsFragment : Fragment() {
             .show()
     }
 
+    private fun showGoogleDriveSyncDialog() {
+        val ctx = context ?: return
+        val linkedUriStr = AppPreferences.getGoogleDriveBackupUri(ctx)
+        val linkedName = AppPreferences.getGoogleDriveBackupName(ctx)
+        val hasValidLink = linkedUriStr.isNotBlank() &&
+            com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.isLinkedUriAccessible(ctx, linkedUriStr)
+
+        val input = EditText(ctx).apply {
+            hint = "Encryption passphrase (min 6 chars)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(48, 28, 48, 16)
+        }
+        val driveNote = if (hasValidLink) {
+            "Updates your linked Google Drive file:\n$linkedName\n\nEncrypted with AES-256-GCM before upload so only you can restore it."
+        } else {
+            val installed = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.isGoogleDriveInstalled(ctx)
+            if (installed) {
+                "Choose a folder inside your Google Drive to save your AES-256 encrypted backup (.mskp). Next time, syncing updates the same file in 1 tap."
+            } else {
+                "Google Drive app was not detected, so you can choose any cloud/storage folder. Tip: Install Google Drive to sync directly to your own Drive."
+            }
+        }
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(if (hasValidLink) "Sync Now to Google Drive" else "Link Your Google Drive")
+            .setMessage(driveNote)
+            .setView(input)
+            .setPositiveButton(if (hasValidLink) "Sync Now" else "Choose Drive Folder") { _, _ ->
+                val pass = input.text?.toString().orEmpty()
+                if (pass.length < 6) {
+                    Toast.makeText(ctx, "Passphrase must be at least 6 characters.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (hasValidLink) {
+                    val appCtx = ctx.applicationContext
+                    val uri = android.net.Uri.parse(linkedUriStr)
+                    viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                        val ok = com.shopkeeper.mobileshop.utils.BackupManager.backupDatabaseEncrypted(appCtx, uri, pass)
+                        if (ok) {
+                            AppPreferences.setGoogleDriveLastSyncTimestamp(appCtx, System.currentTimeMillis())
+                        }
+                        withContext(Dispatchers.Main) {
+                            if (!isAdded) return@withContext
+                            updateBackupStatusUi()
+                            if (ok) {
+                                Toast.makeText(requireContext(), "Google Drive backup updated!", Toast.LENGTH_LONG).show()
+                            } else {
+                                Toast.makeText(requireContext(), "Could not overwrite linked Drive file. Tap 'Change' to pick it again.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                } else {
+                    pendingGDrivePassphrase = pass
+                    val fileName = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.defaultBackupFileName(
+                        ShopProfile.name(ctx),
+                        encrypted = true
+                    )
+                    val intent = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.buildCreateDriveBackupIntent(ctx, fileName)
+                    runCatching { gdriveCreateLauncher.launch(intent) }.onFailure {
+                        pendingGDrivePassphrase = null
+                        Toast.makeText(ctx, "No file picker app available on this device.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun updateBackupStatusUi() {
         val ctx = context ?: return
+        val b = _binding ?: return
         val days = com.shopkeeper.mobileshop.utils.BackupManager.daysSinceLastBackup(ctx)
         val overdue = com.shopkeeper.mobileshop.utils.BackupManager.isBackupOverdue(ctx)
-        binding.tvBackupStatus.text = when {
+        b.tvBackupStatus.text = when {
             days < 0L -> if (overdue) "No local backup yet — recommended weekly (AES-256 encrypted available)." else "Backup your shop database safely (AES-256 encrypted available)."
             overdue -> "Last backup was $days day(s) ago — weekly backup overdue!"
             else -> "Last backup: $days day(s) ago (up to date)."
+        }
+
+        val linkedUri = AppPreferences.getGoogleDriveBackupUri(ctx)
+        val linkedName = AppPreferences.getGoogleDriveBackupName(ctx)
+        val lastDriveTs = AppPreferences.getGoogleDriveLastSyncTimestamp(ctx)
+        if (linkedUri.isNotBlank()) {
+            val label = com.shopkeeper.mobileshop.utils.GoogleDriveBackupHelper.formatLastSyncLabel(lastDriveTs)
+            b.tvGoogleDriveStatus.text = "Linked: ${linkedName.ifBlank { "Google Drive Backup" }}\nLast synced: $label"
+            b.btnSyncGoogleDrive.text = "Sync Now"
+            b.btnUnlinkGoogleDrive.visibility = View.VISIBLE
+        } else {
+            b.tvGoogleDriveStatus.text = "Save an AES-256 encrypted backup directly inside your own Google Drive (free 15 GB, private to you)."
+            b.btnSyncGoogleDrive.text = "Sync to Drive"
+            b.btnUnlinkGoogleDrive.visibility = View.GONE
         }
     }
 

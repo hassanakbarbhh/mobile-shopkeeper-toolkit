@@ -1052,7 +1052,11 @@ object ExportManager {
         val chooser = Intent.createChooser(shareIntent, title).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(chooser)
+        try {
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+            Toast.makeText(context, "No app found to share this file.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun showLedgerExportDialog(
@@ -1111,15 +1115,19 @@ object ExportManager {
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, message)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, message)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val chooser = Intent.createChooser(sendIntent, "Send Message").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            } catch (_: Exception) {
+                Toast.makeText(context, "No messaging app found to share.", Toast.LENGTH_SHORT).show()
             }
-            val chooser = Intent.createChooser(sendIntent, "Send Message").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(chooser)
         }
     }
 

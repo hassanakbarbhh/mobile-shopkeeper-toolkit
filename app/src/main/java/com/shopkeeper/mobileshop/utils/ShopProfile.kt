@@ -10,10 +10,10 @@ object ShopProfile {
             .putString("name", name).putString("phone", phone)
             .putString("address", address).apply()
 
-    fun name(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getString("name", "Mobile Shopkeeper")!!
-    fun phone(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getString("phone", "")!!
-    fun address(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getString("address", "")!!
+    fun name(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString("name", "Mobile Shopkeeper") ?: "Mobile Shopkeeper"
+    fun phone(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString("phone", "") ?: ""
+    fun address(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString("address", "") ?: ""
 }

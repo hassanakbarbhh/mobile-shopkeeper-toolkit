@@ -99,8 +99,9 @@ object GoogleAuthManager {
 
     fun getAuthenticatedUser(context: Context): AuthenticatedUser? {
         val lastGoogleAccount = GoogleSignIn.getLastSignedInAccount(context)
-        if (lastGoogleAccount != null && !lastGoogleAccount.email.isNullOrBlank()) {
-            val email = lastGoogleAccount.email!!.trim().lowercase()
+        val accountEmail = lastGoogleAccount?.email?.trim()?.lowercase()
+        if (lastGoogleAccount != null && !accountEmail.isNullOrBlank()) {
+            val email = accountEmail
             val name = lastGoogleAccount.displayName ?: email.substringBefore("@")
             val photo = lastGoogleAccount.photoUrl?.toString()
             saveAuthenticatedUser(context, email, name, photo)

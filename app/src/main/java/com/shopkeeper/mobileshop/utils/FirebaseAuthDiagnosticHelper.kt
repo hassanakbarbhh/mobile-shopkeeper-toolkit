@@ -91,8 +91,8 @@ object FirebaseAuthDiagnosticHelper {
 
         // 2. Check Firebase SDK Core
         val apps = runCatching { FirebaseApp.getApps(context) }.getOrDefault(emptyList())
-        if (apps.isNotEmpty()) {
-            val defaultApp = apps.first()
+        val defaultApp = apps.firstOrNull()
+        if (defaultApp != null) {
             val projectId = runCatching { defaultApp.options.projectId }.getOrNull() ?: "Default"
             steps.add(
                 DiagnosticStepResult(
