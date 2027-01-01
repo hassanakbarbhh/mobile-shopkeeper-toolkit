@@ -73,25 +73,36 @@ class AllFragmentsSmokeTest {
         assertNotNull("Adapter must be initialized before updateList()", rv.adapter)
         assertTrue("Catalog should load 40+ phone models", (rv.adapter?.itemCount ?: 0) >= 40)
 
-        // Tap Apple chip
+        // Tap Apple chip and await AsyncListDiffer background diff
         val chips = root.findViewById<ChipGroup>(R.id.chipGroupBrands)
-        var appleCount = 0
+        var appleChipId = -1
         for (i in 0 until chips.childCount) {
             val chip = chips.getChildAt(i) as? Chip ?: continue
             if (chip.text.toString() == "Apple") {
-                chip.isChecked = true
-                shadowOf(Looper.getMainLooper()).idle()
-                appleCount = rv.adapter?.itemCount ?: 0
+                appleChipId = chip.id
                 break
             }
         }
-        assertTrue("Apple filter should return Apple models", appleCount in 1..20)
+        assertTrue("Apple chip must exist", appleChipId != -1)
+        chips.check(appleChipId)
+        repeat(10) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val appleCount = rv.adapter?.itemCount ?: 0
+        val countText = root.findViewById<android.widget.TextView>(R.id.tvCatalogCount).text.toString()
+        assertTrue("Expected Apple label in '$countText'", countText.contains("Apple"))
+        assertTrue("Apple filter should return Apple models (got $appleCount)", appleCount in 1..20)
 
         // Search inside Apple models
         val search = root.findViewById<TextInputEditText>(R.id.etCatalogSearch)
         search.setText("iPhone 15")
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("Search should narrow Apple models", (rv.adapter?.itemCount ?: 0) in 1..appleCount)
+        repeat(10) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val searchedCount = rv.adapter?.itemCount ?: 0
+        assertTrue("Search should narrow Apple models (got $searchedCount of $appleCount)", searchedCount in 1..appleCount)
     }
 
     @Test

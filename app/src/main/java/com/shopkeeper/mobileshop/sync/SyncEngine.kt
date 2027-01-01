@@ -69,11 +69,15 @@ object SyncEngine {
             )
             .build()
 
-        WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
-            "PeriodicShopkeeperSync",
-            ExistingPeriodicWorkPolicy.KEEP,
-            periodicWork
-        )
+        runCatching {
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                "PeriodicShopkeeperSync",
+                ExistingPeriodicWorkPolicy.KEEP,
+                periodicWork
+            )
+        }.onFailure {
+            Log.w(TAG, "WorkManager unavailable; skipping periodic sync scheduling", it)
+        }
     }
 
     fun enqueueOperation(context: Context, operation: OutboxOperation) {
@@ -117,11 +121,15 @@ object SyncEngine {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
 
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            SyncWorker.WORK_NAME,
-            if (forceReplace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-            syncRequest
-        )
+        runCatching {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                SyncWorker.WORK_NAME,
+                if (forceReplace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                syncRequest
+            )
+        }.onFailure {
+            Log.w(TAG, "WorkManager unavailable; skipping one-time sync scheduling", it)
+        }
     }
 
     fun isNetworkAvailable(context: Context): Boolean {

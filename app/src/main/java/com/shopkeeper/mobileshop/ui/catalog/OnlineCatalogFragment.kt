@@ -97,7 +97,9 @@ class OnlineCatalogFragment : Fragment() {
     private fun updateList() {
         val b = _binding ?: return
         val filtered = OnlineCatalogRepository.filter(selectedBrand, searchQuery)
-        adapter.submitList(filtered)
+        adapter.submitList(filtered) {
+            _binding?.rvOnlineModels?.scrollToPosition(0)
+        }
         b.layoutEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
         b.rvOnlineModels.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
         b.tvCatalogCount.text = if (selectedBrand == "All") {
