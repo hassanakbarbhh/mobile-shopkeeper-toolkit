@@ -275,7 +275,7 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:src="@drawable/ic_sync_cloud"
+                        android:src="@drawable/ic_sync_done"
                         app:tint="?attr/colorOnPrimaryContainer"
                         android:contentDescription="Google Drive Backup"/>
 
